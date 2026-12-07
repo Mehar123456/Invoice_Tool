@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Environment variables & secrets
+.env
+
+# Runtime storage (keep folder placeholders only)
+storage/uploads/*
+!storage/uploads/.gitkeep
+storage/extracted/*
+!storage/extracted/.gitkeep
+storage/reports/*
+!storage/reports/.gitkeep
+storage/chroma_db/*
+!storage/chroma_db/.gitkeep
+storage/documents_registry.json
+
+# Legacy artifacts if any
+*.db
+*.sqlite3
+
+# Testing & logs
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

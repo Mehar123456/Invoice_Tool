@@ -167,4 +167,3 @@ To optionally run live Gemini integration checks when a valid `GEMINI_API_KEY` i
 - **First-time embedding download:** `BAAI/bge-small-en-v1.5` downloads from Hugging Face on first embedding use unless already cached locally.
 - **No external ERP/payment connection:** Duplicate detection checks only documents uploaded into this InvoiceGuard workspace; it cannot verify whether an invoice was paid in an external ERP system.
 - **Single-user local persistence:** Uses local filesystem JSON registries and local ChromaDB persistence; not hardened for concurrent multi-user writes without an external database.
-"# Invoice_Tool" 

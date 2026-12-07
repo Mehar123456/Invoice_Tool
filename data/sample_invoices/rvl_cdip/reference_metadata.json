@@ -1,0 +1,311 @@
+[
+  {
+    "file": "rvl_invoice_01.jpg",
+    "source_filename": "image_000000.jpg",
+    "label_name": "unknown",
+    "di_confidence": 1.0,
+    "extraction_confidence": "medium",
+    "raw_ocr_text": "ACCOUNTS PAYABLE VOUCHER\nRJRT Form 57 - WML 6/17/94\nDATE\nAMOUNT OF CHECK\nNovember 30, 1994\n$421,000.00\nVENDOR NUMBER/ACCOUNT NUMBER\nCHECK TO BE DATED\nDecember 1, 1994\nISSUE CHECK TO.\nWeis Markets\n1000 S. 2nd Street\nSunbury Pa. 17801\nEXPLANATION\nExtend current merchandising and private label agreement from 9/30/95 until 6/30/97.\nSPECIAL PAYMENT INFORMATION TO APPEAR ON CHECK STUB\nMAIL TO - OTHER THAN PAYEE (NAME AND ADDRESS)\nC.E. Moser\nDiv #1742\nCALL FOR CHECK PICK-UP NAME\nEXT.\nRELATED AR/AC/CA/CONTRACT NO.\nG/L CODE\nOTHER REQ. CODE\nAMOUNT\n04-74-1700-8915-816\n421,000.00\n52441 2984\nAPPROVAL AUTHORITY\nREQUESTOR SIGNATURE\nEXT.\nG.T. Baroody\nM.L. Buckler\n1625",
+    "reference_extracted": {
+      "vendor": {
+        "name": "C.E. Moser Div #1742"
+      },
+      "customer": {
+        "name": "Weis Markets",
+        "address": "1000 S. 2nd Street\nSunbury Pa. 17801",
+        "customer_id": "04-74-1700-8915-816"
+      },
+      "invoice_date": "1994-11-30",
+      "total_amount": 421000,
+      "currency": "USD",
+      "extraction_confidence": "medium"
+    }
+  },
+  {
+    "file": "rvl_invoice_02.jpg",
+    "source_filename": "image_000001.jpg",
+    "label_name": "unknown",
+    "di_confidence": 1.0,
+    "extraction_confidence": "medium",
+    "raw_ocr_text": "INBIFO Institut f\u00fcr biologische Forschung GmbH\niSIFO\nVertragsforschung\nKaufm\u00e4nnische Abteilung\nTelefon: (0 22 03) 3 99 13\nTelex: 08 874 675 inbid\nINBIFO Institut f\u00fcr biologische Forschung D-5 K\u00f6ln 90 Fuggerstra\u00dfe 3\nDresdner Bank AG K\u00f6ln\nKto. 3 922 741 (BLZ 370 800 40)\nStadtsparkasse K\u00f6ln\nFabriques de Tabac R\u00e9unies S.A.\n30 122 154 (BLZ 370 501 98)\nPostscheck K\u00f6ln\nK\u0142o. 1320 82-504 (BLZ 370 100 50)\nCH-2003 Neuchatel-Serri\u00e8res\nIhr Zeichen\nIhr Schreiben\nUnser Zeichen\nBA:RA\nRef. No.\nA 0500/1049\nK\u00f6ln\n30. Juni 1975\nRechnung Nr. 75052\n16. Teilrechnung\nBetr .: First skin painting, mouse\nF\u00fcr die im Monat Juni 1975\ngeleisteten Untersuchungsarbeiten\nberechnen wir a conto\nDM\n31,496 .--\nINBI FO\nInstitut f\u00fcr biologische\nForschung GmbH\n2501374082\n-07-18\nMan Rm\nSitz der Gesellschaft: K\u00f6ln HA 8 357\nGesch\u00e4ftsf\u00fchrer: Dr. med. Ulrich Hackenberg",
+    "reference_extracted": {
+      "vendor": {
+        "name": "INBIFO Institut f\u00fcr biologische Forschung GmbH iSIFO",
+        "address": "D-5 K\u00f6ln 90 Fuggerstra\u00dfe 3"
+      },
+      "customer": {
+        "name": "Fabriques de Tabac R\u00e9unies S.A.",
+        "address": "CH-2003 Neuchatel-Serri\u00e8res"
+      },
+      "invoice_number": "75052",
+      "invoice_date": "1975-06-30",
+      "total_amount": 31.496,
+      "currency": "EUR",
+      "extraction_confidence": "medium"
+    }
+  },
+  {
+    "file": "rvl_invoice_03.jpg",
+    "source_filename": "image_000002.jpg",
+    "label_name": "unknown",
+    "di_confidence": 1.0,
+    "extraction_confidence": "high",
+    "raw_ocr_text": "*\nPLEASE REFER TO OUR INVOICE\n5\nMICROBIOLOGICAL\n5221 RIVER ROAD\nNUMBER ON ALL PAYMENTS AND\nCORRESPONDENCE\nASSOCIATES\nBETHESDA, MARYLAND 20816\n2\nTELEPHONE: (301) 654-3400\nA Subsidiary of\nTELEX 90-8793\nDaryl Lovimves Ine\nSOLD TO\nSHIPPED TO\nLORILLARD RESEARCH CENTER\n3567003\nATTN: DR. J. DAN HECK\nP.O. BOX 21688, MIGL45432D\n420 ENGLISH STREET\nGREENSBORO, NC\n27420\nMo. Da/Yr.\nPAYMENT TERMS . NET 30 DAYS\nINVOICE DATE\n070386\nPACKING SLIP NO F . ORDER NO.\nMo. IDa! Yr.\nMo. Da. Yr.\n032 07 0001\n343B\n8 355078\nUNIT PRICE\nF& AMOUNT\n1\nEA\n80-116\n80-116\nHEPATIC ENZYME : INDUCTION STUDY\nSTUDY\n2500.00\n2500.00\n2500.00\n2500.00\nI5078.401 : INDUCTION OF HEPATIC ENZYMES IN RATS BY\nB70\nI5080.401: INDUCTION OF HEPATIC ENZYMES IN RATS\nBY B66\nFINAL BILLING\nH.g Minnemeyer OK\n7-23-861\nDept. 8700\nAcct: 4111\nNET AMOUNT\nFREIGHT CHARGES\nHATE\nTAX\nAMOUNT\nTOTAL AMOUNT.DU\n5000.00\n.00\n.00\n.00\n5000.00\n89001156\nFORM-700-600-10/85\nORIGINAL INVOICE\n(REMIT IN U.S. CURRENCY ONLY)",
+    "reference_extracted": {
+      "vendor": {
+        "name": "MICROBIOLOGICAL ASSOCIATES",
+        "address": "5221 RIVER ROAD\nBETHESDA, MARYLAND 20816",
+        "phone": "(301) 654-3400",
+        "fax": "90-8793"
+      },
+      "customer": {
+        "name": "LORILLARD RESEARCH CENTER\nATTN: DR. J. DAN HECK",
+        "address": "P.O. BOX 21688, MIGL45432D\n420 ENGLISH STREET\nGREENSBORO, NC\n27420",
+        "customer_id": "4111"
+      },
+      "invoice_number": "032 07 0001",
+      "invoice_date": "1986-07-03",
+      "due_date": null,
+      "purchase_order": "8 355078",
+      "line_items": [
+        {
+          "description": "80-116\nHEPATIC ENZYME : INDUCTION STUDY\nSTUDY",
+          "quantity": 1,
+          "unit": "EA",
+          "unit_price": 2500,
+          "amount": 2500
+        }
+      ],
+      "subtotal": 5000,
+      "tax_amount": 0,
+      "discount": null,
+      "total_amount": 5000,
+      "amount_paid": null,
+      "balance_due": null,
+      "currency": "USD",
+      "payment_terms": "NET 30 DAYS",
+      "payment_method": null,
+      "notes": "PLEASE REFER TO OUR INVOICE NUMBER ON ALL PAYMENTS AND CORRESPONDENCE\nA Subsidiary of Daryl Lovimves Ine\nFINAL BILLING\nH.g Minnemeyer OK\n7-23-861\nDept. 8700\nAcct: 4111\nFREIGHT CHARGES .00\nHATE .00\nTAX AMOUNT .00\nTOTAL AMOUNT.DU 5000.00\n89001156\nFORM-700-600-10/85\nORIGINAL INVOICE\n(REMIT IN U.S. CURRENCY ONLY)",
+      "extraction_confidence": "high"
+    }
+  },
+  {
+    "file": "rvl_invoice_04.jpg",
+    "source_filename": "image_000003.jpg",
+    "label_name": "unknown",
+    "di_confidence": 1.0,
+    "extraction_confidence": "high",
+    "raw_ocr_text": "HAZLETON\nREISSUE\nLABORATORIES AMERICA, INC.\nINVOICE\n5510 NICHOLSON LANE, SUITE 400, KENSINGTON, MARYLAND 20095\nPLEASE SEND PAYMENT TO:\nINVOICE NO .: 812516\nHAZLETON LABORATORIES AMERICA, INC.\nUSE THIS NUMBER\nPO BOX 25065\nFOR CHECK REMITTANCE\nRICHMOND, VA\n23260\nUSA\nAND CORRESPONDENCE\nBILLED TO:\nDATE :\n02-06-89\nDR. J. D. HECK\nLORILLARD RESEARCH CENTER\n420 ENGLISH STREET\nP.O. BOX 21688\nGREENSBORO, NC 27420\nSPONSOR REFERENCE : :selected:\nIDENTIFICATION :\nPURCHASE ORDER NO. 344A\nHLA REFERENCE :\nPROJECT AUTHORIZATION NO. :\n1480\nCOST CENTER :\n6130\nPROJECT NUMBER :\n20988\nSERVICES RENDERED:\nAMES SALMONELLA/MICROSOME REVERSE MUTATION ASSAY\nIN TRIPLICATE\nHLA REFERENCE\nFINAL REPORT\nNUMBER\nTEST MATERIAL\nMAILED\nVALUE\n10532 0 401\nA105 BF7-142-3 BF9-135-2\n11-08-88\n1,300.00\n10534 0 401\nA167 OR117-89\n11-15-88\n1,300.00\nTOTAL AMOUNT DUE UPON RECEIPT : :selected:\n$2,600.00\nOK-Ag Minnenyer\n2-10-89\n87147782\nDept. 8700\nAcct. 4111\nGENETICS AND IN VITRO TOXICOLOGY DEPARTMENT (301) 230-0001",
+    "reference_extracted": {
+      "vendor": {
+        "name": "HAZLETON LABORATORIES AMERICA, INC.",
+        "address": "5510 NICHOLSON LANE SUITE 400 KENSINGTON MARYLAND 20095"
+      },
+      "customer": {
+        "name": "DR. J. D. HECK LORILLARD RESEARCH CENTER",
+        "address": "420 ENGLISH STREET P.O. BOX 21688 GREENSBORO NC 27420",
+        "customer_id": "4111"
+      },
+      "invoice_number": "812516",
+      "invoice_date": "1989-02-06",
+      "purchase_order": "344A",
+      "line_items": [
+        {
+          "description": "A105 BF7-142-3 BF9-135-2",
+          "amount": 1300,
+          "tax_rate": null
+        },
+        {
+          "description": "A167 OR117-89",
+          "amount": 1300,
+          "tax_rate": null
+        }
+      ],
+      "total_amount": 2600,
+      "currency": "USD",
+      "extraction_confidence": "high"
+    }
+  },
+  {
+    "file": "rvl_invoice_05.jpg",
+    "source_filename": "image_000004.jpg",
+    "label_name": "unknown",
+    "di_confidence": 1.0,
+    "extraction_confidence": "medium",
+    "raw_ocr_text": "NEWSPAPER\nNAMC\n3/12/86\nNEWSPAPER\nNAMC\nISSUE\nISSUE\n3/12/86\nNO C.D\n=\nMIS. J\n.. #\nAGEND\nTRICE\n2\nCHIO\n143980\nBRAND\nTRU\nFISKEDATE\n31 87\nDIV. NO.\n143980\nKWV. D'E\n24-0531\nAVO\n874.65\n1/31/87\nACUH\nENEDIT\nCREDIT\n174.93\nof\nCATE PAID\n2/20/87\n2759\nDATE NO\n2/20/87\nCHECK #\nIM,\nCHIC\n2759\n$\n69972\n2/20/87\nLANDON ASSOCIATES, INC.\nINVOICE / STATEMENT DATE\n1/31/87\nACCOUNTING OFFICE\nLORILL AND\nINVOICE / STATEMENT NUMBER\n143980\n3-NEWBURY, STREET\n865 FIFTH AVE\nBOSTON, MASS. 02116\nAGENCY NUMBER 10604UPAGE NUMBER\nTEL 617.266-21-41\nHEK TORE+ NT\nToxuy\nRSF\n12. 01\nsec'\u00e8 in 2/19/87\nPROOLKY\nMWAR\n5\n104\nMIT DES\nDient\nAUDIT NUMBER\nRT PATO\nKS\n1130\n660999402\nLOS6\nREMAINS QUE\n2525\n2525\n2625\n2625\n00\n102700\nWHO\n00\n658380404\n0946\nESTIS\n503320406\n00\n2\n1154\n91516802",
+    "reference_extracted": {
+      "vendor": {
+        "name": "LANDON ASSOCIATES, INC. ACCOUNTING OFFICE",
+        "address": "3-NEWBURY, STREET\nBOSTON, MASS. 02116",
+        "phone": "6172662141"
+      },
+      "customer": {
+        "name": "LORILL AND",
+        "address": "865 FIFTH AVE"
+      },
+      "invoice_number": "143980",
+      "invoice_date": "1986-03-12",
+      "total_amount": 874.65,
+      "currency": "USD",
+      "extraction_confidence": "medium"
+    }
+  },
+  {
+    "file": "rvl_invoice_06.jpg",
+    "source_filename": "image_000005.jpg",
+    "label_name": "unknown",
+    "di_confidence": 1.0,
+    "extraction_confidence": "high",
+    "raw_ocr_text": "INVOICE DATE\nINVOICE NUMBER\nNewsweek\n1-13-86\n31.10\nINCORPORATED\nSHORTRATE\nT\u00c9RMS\nTEN DAYS\n444 MADISON AVENUE\nINVOICE\nPLEASE RETURN COPY OF THIS\nNEW YORK, N.Y. 10022\nINVOICE WITH YOUR REMITTANCE\n(212) 350-4153\nAttn: Accounts Receivables\nLocus-Paillard-True\n3695004\nACCOUNT\nPaillard Media Services\n9442\nAGENCY\nnational\nREGION #\n001\nREGION:\nSALES NUMBERS\n026/ 026\nISSUE\nBILLED AT\nSHOULD BE\nDATE\nSPACE\n12,5% RATE\n870 RATE\nDIFFERENCE\n2-18-85\nIBC4C\n$8,890.00\n93,465.00\n4,575.00\nNews\nMAGAZINE\nZAND\ntru\nISSUE\n2-18\nday\n126\n5W LD\n2-18-85\nMY 0.1E\n1-13-86\n3810,97\n1/22/86\nDATE\n1-27-86\n001/89\n91544549\nCHECK :unselected:\nBOOKS ONLY\nGROSS AMOUNT\n4,575.00 :unselected:\nBOOK CORRECTION\nAGENCY COMMISSION 15%\n686.25 :selected:\nNOTICE TO AGENCY\nNET AMOUNT\n3,888.75\nChanged to reflect\n1. armadas/ VP. 77.78\nPURPOSE:\nAPPROVED:\n8% DOD\n2%\nDATE\n1-13-86\nCAL = 1-21-85\n3,810.97\nAGENCY",
+    "reference_extracted": {
+      "vendor": {
+        "name": "Newsweek\nINCORPORATED",
+        "address": "444 MADISON AVENUE\nNEW YORK, N.Y. 10022",
+        "phone": "(212) 350-4153"
+      },
+      "customer": {
+        "name": "Locus-Paillard-True",
+        "customer_id": "3695004"
+      },
+      "invoice_number": "31.10",
+      "invoice_date": "1986-01-13",
+      "payment_terms": "TEN DAYS",
+      "line_items": [
+        {
+          "description": "IBC4C",
+          "date": "1985-02-18",
+          "unit_price": 8890,
+          "amount": 4575
+        }
+      ],
+      "subtotal": 4575,
+      "tax_amount": 686.25,
+      "total_amount": 3888.75,
+      "currency": "USD",
+      "extraction_confidence": "high"
+    }
+  },
+  {
+    "file": "rvl_invoice_07.jpg",
+    "source_filename": "image_000006.jpg",
+    "label_name": "unknown",
+    "di_confidence": 1.0,
+    "extraction_confidence": "high",
+    "raw_ocr_text": "UNIVERSITY OF CALIFORNIA, DAVIS\nAccounting Office\nPlease include the\nExtramural Accounting\nfollowing claim number\nContractor's Invoice\non your remittance advice\nClaim No. X85843\nINVOICE TO\nDr. Bruce D. Davies\nInvoice Number:\n59280-1\nPhilip Morris U.S.A.\nDate:\nOctober 22, 2001\n4201 Commerce Road\nRevised Invoice:\nNovember 13, 2001\nRichmond, VA 23234\nAmount:\n$49,710.15\nQuestions regarding this invoice should be directed to Evelyn Montoya @ 530-757-8527 or emmontoya@ucdavis.edu\nFederal Employee ID # 94-6036494W\nPeriod Billed\nContract/Grant/Agreement/Purchase Order # #3314\nFrom\nD\n07/01/01\n09/30/01\nProject Title:\nBrain Microvessel Cation-Chloride Cotransport in Cerebral Ischemia\nPI /Director:\nMartha E. O'Donnell\nDepartment:\nMed Human Physiology\nDescription of Services\nR\nECEIVE\nD\nWrong\n\u20ac\nNOV 26 2000\naugust\nchipticale\nAmount due per agreement\n$49,710.15\nPlease Return Invoice Copy with Check\nPAY THIS AMOUNT>>>>>\n$49,710.15\nRemarks:\nOutstanding Invoices:\nKathleen Stars\n2085534883\nCertified by:\nKathleen Hass, Extramural Funds Manager\nMako Chuck Payabla and Mail To:\nThe Regents of The University of Calllomia\nI hereby certify that all expenditures reported (or payments requested) are for appropriate\nCashier's Offico\npurposes and in accordance with the agreements set forth In the application and award\nOne Shields Avenda\ndocuments.\nDavis, Califomia 95a18",
+    "reference_extracted": {
+      "vendor": {
+        "name": "UNIVERSITY OF CALIFORNIA, DAVIS Accounting",
+        "phone": "530-757-8527"
+      },
+      "customer": {
+        "name": "Dr. Bruce D. Davies Philip Morris U.S.A.",
+        "address": "4201 Commerce Road Richmond, VA 23234"
+      },
+      "invoice_number": "59280-1",
+      "invoice_date": "2001-10-22",
+      "line_items": [
+        {
+          "description": "Amount due per agreement",
+          "amount": 49710.15
+        }
+      ],
+      "subtotal": 49710.15,
+      "total_amount": 49710.15,
+      "currency": "USD",
+      "payment_terms": null,
+      "payment_method": null,
+      "notes": "Please include the following claim number on your remittance advice Claim No. X85843\nQuestions regarding this invoice should be directed to Evelyn Montoya @ 530-757-8527 or emmontoya@ucdavis.edu\nOutstanding Invoices: Kathleen Stars 2085534883\nCertified by: Kathleen Hass, Extramural Funds Manager\nI hereby certify that all expenditures reported (or payments requested) are for appropriate purposes and in accordance with the agreements set forth In the application and award documents.",
+      "extraction_confidence": "high"
+    }
+  },
+  {
+    "file": "rvl_invoice_08.jpg",
+    "source_filename": "image_000007.jpg",
+    "label_name": "unknown",
+    "di_confidence": 1.0,
+    "extraction_confidence": "high",
+    "raw_ocr_text": "Branham, INC.\n3\nINVOICE\n733 THIRD AVENUE, NEW YORK, N.Y. 10017\nLOF'S MEPRORATION\nE800896\n(212) 490-1200\nACCOUN : : .. . XELE NOMINDL\n1988 JUN -8 AM 11: 14\n23\nRECEIVED\n6\nJUN 1 0 RECD\n2 LOEWS / LORILLARD\nONE PARK AVE.\n17TH FL.\nNEW YORK, NY.\n10016\n1\nFOR ADVERTISING IN: MUNCIE, IN. STAR-PRESS\n5\nMONTH OF:\nMAY 1988\n14\nPRODUCT/SERVICE CODE:\n10\nDATE |15 COLUMN X DEPTH\n9 ADVERTISER/PRODUCT\nGROSS\nTOTAL AMOUNTS\nE\nCHARGES\n18\nGROSS\nM\n12\nCOLOR\nS\n17\nTOTAL\n13\nDESCRIPTION\nRATE\nCHARGE\n19\nGROSS\n20\nNET\nLORILLARD DIV.\nHARLEY DAVIDSON CIGARETTES\n1313\n4 X 15.75\n22.7500\n150.00\n1,583.25\n1,345.76\n63.00\nNEWSPAPER\nNASP\nISSUE\n5-13-88\nL\n4,345.76\nINSET\nPMT. #\nHAR\n\u91ce\n26.91-2%\n1\nBRAND\nE800896\n7,3/8.85\nINV. NO.\n91581812\nINV. DATE\n6-10-88\nAMOUNT\n1.318.85\ndnes\nPAID\nCREDIT\nDATE PAID\n6-17-88\nCHECK\n008495\nTOTAL COLUMN INCHES\n21\nTOTAL GROSS\n22\nTOTAL NET\n28 MAKE ALL CHECKS\nBranham , INC.\n1,583.25\n1,345.76\n63.00\nPAYABLE TO\n733 THIRD AVENUE, NEW YORK, N.Y. 10017\n{212) 490-1200\nNET DUE\n1,345.76\nRETURN DUPLICATE WITH REMITTANCE :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :unselected: :selected: :unselected: :selected: :selected: :selected:",
+    "reference_extracted": {
+      "vendor": {
+        "name": "Branham, INC.",
+        "address": "733 THIRD AVENUE, NEW YORK, N.Y. 10017",
+        "phone": "(212) 490-1200"
+      },
+      "customer": {
+        "name": "2 LOEWS / LORILLARD",
+        "address": "ONE PARK AVE.\n17TH FL.\nNEW YORK, NY.\n10016",
+        "customer_id": "XELE NOMINDL"
+      },
+      "invoice_number": "E800896",
+      "invoice_date": "1988-06-10",
+      "line_items": [
+        {
+          "description": "LORILLARD DIV.\nHARLEY DAVIDSON CIGARETTES",
+          "amount": 1345.76
+        }
+      ],
+      "subtotal": 1583.25,
+      "tax_amount": 63,
+      "total_amount": 1345.76,
+      "amount_paid": 1345.76,
+      "balance_due": 0,
+      "currency": "USD",
+      "extraction_confidence": "high"
+    }
+  },
+  {
+    "file": "rvl_invoice_09.jpg",
+    "source_filename": "image_000008.jpg",
+    "label_name": "unknown",
+    "di_confidence": 1.0,
+    "extraction_confidence": "medium",
+    "raw_ocr_text": "CREATIVE COMMUNICATIONS, spol. s r.o.\nCAROLINA CIGARETTE COMPANY\nOne Park Avenue, New York\nNew York 10016-6895\nattn .: Mr. Roland Hammer\nPRO FORMA\nFAKTURA \u010c .:\n(da\u0148ov\u00fd doklad)\nvystavena dne:\n9.1.1995\nsplatnost:\nzak\u00e1zka \u010d .:\nHDC - 100\ndatum pln\u011bn\u00ed:\n3/95\nevid.\u010d .: 4-\nvyhotovil:\nMarek Jakubovie\nHereby we invoice you production expenditures of:\nHDC - 100 \"Bottle opener\"\npurchase of openers, printwork\n60.000,- K\u010d\n93413418\nschv\u00e1lil:\nPavel Fischl\nZ\u00e1klad dan\u011b:\n60.000,- K\u010d\nDPH 22%\nUNICATIONE\nMezisou\u010det:\nZ\u00e1loha:\nK \u00fahrad\u011b\n60.000,- K\u010d\nPROKOPSKA 8/296, 118 00 PRAIA I. CZECH REPUBLIC, THU .: 02 /53 61 22, FAX: 02 / 53 50 74\nBANKOVN\u00cd SPOJEN\u00cd: \u017dIVNOSTENSK\u00c1 HANKA. NA P\u0158\u00cdKOP\u00cd: 20 PRAHA L. & \u0110\u1edcI 28 40 79 004 em\u011brv\u00fd k\u00f3d nan\u016f",
+    "reference_extracted": {
+      "vendor": {
+        "name": "CREATIVE COMMUNICATIONS, spol. s r.o."
+      },
+      "customer": {
+        "name": "CAROLINA CIGARETTE COMPANY attn .: Mr. Roland Hammer",
+        "address": "One Park Avenue, New York\nNew York 10016-6895",
+        "customer_id": "HDC - 100"
+      },
+      "invoice_date": "1995-01-09",
+      "purchase_order": "93413418",
+      "line_items": [
+        {
+          "description": "HDC - 100 \"Bottle opener\"\npurchase of openers, printwork",
+          "amount": 60000
+        }
+      ],
+      "subtotal": 60000,
+      "total_amount": 60000,
+      "currency": "CZK",
+      "extraction_confidence": "medium"
+    }
+  },
+  {
+    "file": "rvl_invoice_10.jpg",
+    "source_filename": "image_000009.jpg",
+    "label_name": "unknown",
+    "di_confidence": 1.0,
+    "extraction_confidence": "medium",
+    "raw_ocr_text": "15678\n015678\n10/26/94\n******* 250.00\nTwo Hundred Fifty and no/100 US Dollars\nREPRESENTATIVE ELVIN L.\nA ruce\nMARTINEZ CAMPAIGN CMTE.\n\u2448015678\u2448 \u2446054000030\u2446 12\u244908219752\u2448\n11750\n10/26/94\n015678\n\u20ac\nMYONGFIAMMALINUX\nNET AMOUNT\n10/17/94 PL PC\n$250.00\n$250.00\nTI1631-0298",
+    "reference_extracted": {
+      "vendor": {
+        "name": "CAMPAIGN"
+      },
+      "invoice_number": "015678",
+      "invoice_date": "1994-10-26",
+      "line_items": [
+        {
+          "description": "PL PC",
+          "unit_price": 250,
+          "amount": 250
+        }
+      ],
+      "total_amount": 250,
+      "currency": "USD",
+      "extraction_confidence": "medium"
+    }
+  }
+]

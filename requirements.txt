@@ -1,0 +1,22 @@
+# Core UI and configuration
+streamlit>=1.40.0
+pydantic>=2.10.0
+pydantic-settings>=2.7.0
+python-dotenv>=1.0.1
+
+# Document processing & OCR
+pymupdf>=1.25.0
+pillow>=11.0.0
+pytesseract>=0.3.13
+
+# AI, LangChain, embeddings, and vector store
+google-genai>=1.0.0
+langchain>=0.3.0
+langchain-core>=0.3.0
+langchain-text-splitters>=0.3.0
+sentence-transformers>=3.0.0
+chromadb>=0.6.0
+
+# PDF report export & testing
+fpdf2>=2.8.0
+pytest>=8.3.0
