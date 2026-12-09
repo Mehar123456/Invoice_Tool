@@ -83,4 +83,5 @@ Questions I would ask the council before production rollout:
 ---
 
 ## Demo
-- **Demo Video (3–5 minutes):** *<Add your screen-recording link here>*
+- **Demo Video (3–5 minutes):** [Watch on Google Drive](https://drive.google.com/file/d/1B68oN4Wd5PUmmwS3hMuM4KVL_c-asIF0/view?usp=sharing)
+- **Live Deployed App:** https://invoiceguard-kmgv.onrender.com
