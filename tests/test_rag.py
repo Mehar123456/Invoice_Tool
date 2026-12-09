@@ -18,6 +18,9 @@ class _FakeGeminiForRag:
             "Source: supplier_invoice.pdf, Page 1."
         )
 
+    def answer_general_question(self, question: str) -> str:
+        return f"I am InvoiceGuard's AI assistant. You asked: {question}"
+
 
 def test_chromadb_insert_filter_prevent_duplicates_and_rag_citations(tmp_path: Path) -> None:
     embedder = DeterministicFakeEmbedder()
@@ -94,3 +97,51 @@ def test_chromadb_insert_filter_prevent_duplicates_and_rag_citations(tmp_path: P
     )
     assert empty_res.has_context is False
     assert empty_res.answer == INSUFFICIENT_CONTEXT_ANSWER
+
+    # General / conversational questions generate a general response without needing chunks
+    general_res = rag_chain.ask("who are you?")
+    assert general_res.has_context is False
+    assert general_res.citations == []
+    assert "InvoiceGuard's AI assistant" in general_res.answer
+
+
+def test_in_memory_checkpointer_persists_and_clears_thread_history(tmp_path: Path) -> None:
+    class _HistoryAwareFakeGemini:
+        def __init__(self) -> None:
+            self.seen_histories: list[str] = []
+
+        def answer_rag_question(
+            self,
+            question: str,
+            context_blocks: str,
+            chat_history: str = "",
+        ) -> str:
+            self.seen_histories.append(chat_history)
+            return "Answer grounded in context."
+
+        def answer_general_question(
+            self,
+            question: str,
+            chat_history: str = "",
+        ) -> str:
+            self.seen_histories.append(chat_history)
+            return f"General reply to: {question}"
+
+    embedder = DeterministicFakeEmbedder()
+    store = ChromaVectorStore(tmp_path / "chroma_mem")
+    retriever = HybridRetriever(store, embedder, default_top_k=5)
+    fake_gemini = _HistoryAwareFakeGemini()
+    rag_chain = RagChain(retriever, fake_gemini)  # type: ignore[arg-type]
+
+    rag_chain.ask("hello", thread_id="thread-a")
+    rag_chain.ask("who are you?", thread_id="thread-a")
+    rag_chain.ask("hello", thread_id="thread-b")
+
+    assert fake_gemini.seen_histories[0] == ""
+    assert "User: hello" in fake_gemini.seen_histories[1]
+    assert fake_gemini.seen_histories[2] == ""  # Isolated thread-b
+
+    assert len(rag_chain.checkpointer.get_history("thread-a")) == 4
+    rag_chain.clear_history("thread-a")
+    assert rag_chain.checkpointer.get_history("thread-a") == []
+    assert len(rag_chain.checkpointer.get_history("thread-b")) == 2

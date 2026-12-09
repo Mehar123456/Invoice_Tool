@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>InvoiceGuard — Simple Invoice Intelligence &amp; Verification</title>
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Mobile Header Bar -->
+    <header class="mobile-topbar">
+      <button type="button" id="mobileMenuBtn" class="icon-btn" aria-label="Open navigation">☰</button>
+      <span class="mobile-brand">🛡️ InvoiceGuard</span>
+      <span id="mobileApiPill" class="status-pill pill-info">Checking...</span>
+    </header>
+
+    <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
+
+    <!-- Dark Walnut Sidebar -->
+    <aside id="sidebar" class="sidebar">
+      <div class="brand-card">
+        <div class="brand-row">
+          <span class="brand-icon">🛡️</span>
+          <div>
+            <h1>InvoiceGuard</h1>
+            <p>Accounts &amp; Finance Assistant</p>
+          </div>
+        </div>
+      </div>
+
+      <nav class="nav-menu" aria-label="Main navigation">
+        <a href="#dashboard" data-page="dashboard" class="nav-item active">
+          <span class="nav-dot"></span> Dashboard
+        </a>
+        <a href="#upload" data-page="upload" class="nav-item">
+          <span class="nav-dot"></span> Upload Documents
+        </a>
+        <a href="#documents" data-page="documents" class="nav-item">
+          <span class="nav-dot"></span> My Documents
+        </a>
+        <a href="#chat" data-page="chat" class="nav-item">
+          <span class="nav-dot"></span> Ask Questions
+        </a>
+        <a href="#extract" data-page="extract" class="nav-item">
+          <span class="nav-dot"></span> Extract Invoice Details
+        </a>
+        <a href="#verify" data-page="verify" class="nav-item">
+          <span class="nav-dot"></span> Verify Invoice
+        </a>
+        <a href="#evaluation" data-page="evaluation" class="nav-item">
+          <span class="nav-dot"></span> Evaluation
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="sidebarReadiness" class="readiness-box">
+          Checking system readiness...
+        </div>
+        <button type="button" id="openApiKeyModalBtn" class="btn btn-sm sidebar-key-btn">
+          🔑 Update Gemini API Key
+        </button>
+        <p class="advisory-note">
+          Decision-support only: InvoiceGuard never automatically approves invoices or initiates payments.
+        </p>
+      </div>
+    </aside>
+
+    <!-- Warm Cream Main Workspace -->
+    <main class="workspace">
+      <!-- 1. DASHBOARD -->
+      <section id="page-dashboard" class="page active">
+        <div class="page-header">
+          <div>
+            <h2>Dashboard</h2>
+            <p>Live overview of your uploaded invoices, purchase orders, and verification checks.</p>
+          </div>
+          <a href="#upload" class="btn btn-primary" data-nav="upload">Upload New Document</a>
+        </div>
+
+        <div id="dashboardKpis" class="kpi-grid"></div>
+
+        <div id="dashboardDrilldown" class="card" hidden>
+          <div class="card-head">
+            <h3 id="drilldownTitle">Filtered Items</h3>
+            <button type="button" id="closeDrilldownBtn" class="btn btn-sm">Close</button>
+          </div>
+          <div id="drilldownBody" class="table-wrap"></div>
+        </div>
+
+        <div class="notice-banner">
+          <strong>How to use InvoiceGuard:</strong>
+          1) Upload an invoice or purchase order in <em>Upload Documents</em>.
+          2) Read line items in <em>Extract Invoice Details</em>.
+          3) Check math, PO match, and duplicates in <em>Verify Invoice</em> and download your report.
+        </div>
+
+        <div class="split-grid">
+          <div class="card">
+            <div class="card-head">
+              <h3>Recent Uploads</h3>
+              <a href="#documents" class="link-btn" data-nav="documents">View All</a>
+            </div>
+            <div id="dashboardRecentDocs" class="table-wrap"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>Recent Verification Activity</h3>
+              <a href="#verify" class="link-btn" data-nav="verify">Verify Invoice</a>
+            </div>
+            <div id="dashboardRecentReports" class="table-wrap"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. UPLOAD DOCUMENTS -->
+      <section id="page-upload" class="page" hidden>
+        <div class="page-header">
+          <div>
+            <h2>Upload Documents</h2>
+            <p>Add invoices, purchase orders, goods receipt notes, or company policies.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="uploadDocType">What type of document is this?</label>
+              <select id="uploadDocType">
+                <option value="auto">Let InvoiceGuard Decide Automatically</option>
+                <option value="invoice">Invoice</option>
+                <option value="purchase_order">Purchase Order</option>
+                <option value="grn">Goods Receipt Note (GRN)</option>
+                <option value="policy">Company Policy</option>
+                <option value="agreement">Supplier Agreement</option>
+                <option value="supporting">Supporting Document</option>
+              </select>
+            </div>
+            <div class="form-group checkbox-align">
+              <label class="checkbox-label">
+                <input type="checkbox" id="uploadAllowDup" />
+                <span>Allow uploading the same file again (for duplicate testing)</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="dropZone" class="drop-zone" tabindex="0">
+            <div class="drop-icon">📄</div>
+            <p class="drop-title">Drag and drop your files here</p>
+            <p class="drop-sub">or click to browse from your computer</p>
+            <p class="drop-formats">
+              Supported: PDF, PNG, JPG, TIFF, DOCX, XLSX, CSV, TXT, JSON, MD
+            </p>
+            <input type="file" id="uploadFileInput" multiple hidden />
+          </div>
+
+          <div id="selectedFilesPreview" class="selected-files" hidden></div>
+
+          <div class="action-row">
+            <button type="button" id="uploadSubmitBtn" class="btn btn-primary" disabled>
+              Upload &amp; Read Documents
+            </button>
+            <button type="button" id="uploadClearBtn" class="btn btn-secondary" hidden>
+              Clear Selection
+            </button>
+          </div>
+
+          <div id="uploadProgressWrap" class="progress-wrap" hidden>
+            <div class="progress-label">
+              <span id="uploadProgressText">Uploading files...</span>
+              <span id="uploadProgressPct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="uploadProgressBar" class="progress-bar"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="uploadResults" class="stack-list"></div>
+      </section>
+
+      <!-- 3. MY DOCUMENTS -->
+      <section id="page-documents" class="page" hidden>
+        <div class="page-header">
+          <div>
+            <h2>My Documents</h2>
+            <p>Search, view, reprocess, or remove uploaded invoices and supporting documents.</p>
+          </div>
+          <div class="action-row" style="margin-top:0;">
+            <button type="button" id="rebuildIndexBtn" class="btn btn-secondary">
+              Refresh Search Index
+            </button>
+            <button type="button" id="clearAllDocsBtn" class="btn btn-danger">
+              Clear All Documents
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="toolbar">
+            <div class="form-group flex-1">
+              <label for="docSearchInput">Search by filename, vendor, or invoice number</label>
+              <input type="text" id="docSearchInput" placeholder="Type to search documents..." />
+            </div>
+            <div class="form-group">
+              <label for="docTypeFilter">Document Type</label>
+              <select id="docTypeFilter">
+                <option value="all">All Documents</option>
+                <option value="invoice">Invoice</option>
+                <option value="purchase_order">Purchase Order</option>
+                <option value="grn">Goods Receipt Note (GRN)</option>
+                <option value="policy">Company Policy</option>
+                <option value="agreement">Supplier Agreement</option>
+                <option value="supporting">Supporting Document</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="documentsFeedback"></div>
+          <div id="documentsTableWrap" class="table-wrap"></div>
+        </div>
+
+        <div id="documentDetailPanel" class="card" hidden>
+          <div class="card-head">
+            <h3 id="detailTitle">Document Preview</h3>
+            <button type="button" id="closeDetailBtn" class="btn btn-sm btn-secondary">Close</button>
+          </div>
+          <div id="detailMeta" class="detail-meta"></div>
+          <div id="detailPages" class="stack-list"></div>
+        </div>
+      </section>
+
+      <!-- 4. ASK QUESTIONS -->
+      <section id="page-chat" class="page" hidden>
+        <div class="page-header">
+          <div>
+            <h2>Ask Questions</h2>
+            <p>Ask questions about your uploaded invoices, purchase orders, or policies with source citations.</p>
+          </div>
+          <div class="action-row" style="margin-top:0;">
+            <button type="button" id="exportChatBtn" class="btn btn-secondary">
+              Save / Export Chat
+            </button>
+            <button type="button" id="clearChatBtn" class="btn btn-primary">
+              + New Conversation
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="chatDocScope">Search Inside</label>
+              <select id="chatDocScope">
+                <option value="ALL">All Uploaded Documents</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="chatDocType">Document Type Filter</label>
+              <select id="chatDocType">
+                <option value="ALL">All Types</option>
+                <option value="invoice">Invoice</option>
+                <option value="purchase_order">Purchase Order</option>
+                <option value="grn">Goods Receipt Note (GRN)</option>
+                <option value="policy">Company Policy</option>
+                <option value="agreement">Supplier Agreement</option>
+                <option value="supporting">Supporting Document</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="toolbar" style="margin-bottom:8px;">
+            <div class="form-group flex-1" style="margin-bottom:0;">
+              <label for="chatThreadSelect">Saved Conversations</label>
+              <select id="chatThreadSelect">
+                <option value="">Current New Conversation</option>
+              </select>
+            </div>
+            <button type="button" id="deleteChatThreadBtn" class="btn btn-sm btn-danger">
+              Delete Selected Chat
+            </button>
+          </div>
+
+          <div class="suggested-wrap">
+            <span class="suggested-label">Suggested questions:</span>
+            <button type="button" class="chip-btn" data-question="What is the total amount and tax on this invoice?">Total &amp; tax amount?</button>
+            <button type="button" class="chip-btn" data-question="Who is the vendor and what are the payment terms?">Vendor &amp; payment terms?</button>
+            <button type="button" class="chip-btn" data-question="What does our procurement policy require for invoice approval?">Policy requirements?</button>
+            <button type="button" class="chip-btn" data-question="Who are you and how can you help me?">How can you help?</button>
+          </div>
+        </div>
+
+        <div id="chatMessages" class="chat-messages"></div>
+
+        <form id="chatForm" class="card chat-composer">
+          <input
+            type="text"
+            id="chatInput"
+            placeholder="Ask a question about your documents or InvoiceGuard..."
+            required
+            autocomplete="off"
+          />
+          <button type="button" id="voiceRecordBtn" class="btn btn-secondary" title="Ask using your voice">
+            🎤 Speak
+          </button>
+          <button type="submit" id="chatSendBtn" class="btn btn-primary">Ask Question</button>
+        </form>
+        <div id="voiceStatus" class="alert alert-info" hidden></div>
+      </section>
+
+      <!-- 5. EXTRACT INVOICE DETAILS -->
+      <section id="page-extract" class="page" hidden>
+        <div class="page-header">
+          <div>
+            <h2>Extract Invoice Details</h2>
+            <p>Read vendor details, invoice numbers, dates, taxes, totals, and line items automatically.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="extractDocSelect">Select Invoice or Purchase Order</label>
+              <select id="extractDocSelect"></select>
+            </div>
+            <div class="form-group checkbox-align">
+              <label class="checkbox-label">
+                <input type="checkbox" id="extractForceCheck" />
+                <span>Re-read document from scratch (ignore saved details)</span>
+              </label>
+            </div>
+          </div>
+          <button type="button" id="extractBtn" class="btn btn-primary">
+            Extract Invoice Details
+          </button>
+          <div id="extractFeedback" style="margin-top: 12px;"></div>
+        </div>
+
+        <div id="extractLayout" class="split-grid" hidden>
+          <div class="card">
+            <div class="card-head">
+              <h3>Document Preview</h3>
+              <div class="action-row" style="margin-top:0;">
+                <button type="button" id="previewVisualBtn" class="btn btn-sm btn-primary">Visual Preview</button>
+                <button type="button" id="previewTextBtn" class="btn btn-sm">Extracted Text</button>
+                <a id="previewOpenLink" href="#" target="_blank" rel="noopener" class="btn btn-sm">Open File</a>
+              </div>
+            </div>
+            <div id="extractPreviewVisual" class="visual-preview-wrap"></div>
+            <div id="extractPreviewText" class="preview-box" hidden></div>
+          </div>
+          <div class="card">
+            <h3>Extracted Invoice Information</h3>
+            <div id="extractSummaryContent"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. VERIFY INVOICE -->
+      <section id="page-verify" class="page" hidden>
+        <div class="page-header">
+          <div>
+            <h2>Verify Invoice</h2>
+            <p>Check math accuracy, compare with a purchase order, check for duplicates, and download your report.</p>
+          </div>
+        </div>
+
+        <div id="verifyStepsBar" class="steps-bar"></div>
+
+        <div class="card">
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="verifyInvoiceSelect">1. Select Invoice to Verify</label>
+              <select id="verifyInvoiceSelect"></select>
+            </div>
+            <div class="form-group">
+              <label for="verifyPoSelect">2. Select Purchase Order (Optional)</label>
+              <select id="verifyPoSelect">
+                <option value="AUTO">Match automatically by PO number (if available)</option>
+              </select>
+            </div>
+          </div>
+          <button type="button" id="verifyBtn" class="btn btn-primary">
+            Compare with Purchase Order &amp; Verify Invoice
+          </button>
+          <div id="verifyFeedback" style="margin-top: 12px;"></div>
+        </div>
+
+        <div id="verifyResultsContainer" hidden></div>
+      </section>
+
+      <!-- 7. EVALUATION -->
+      <section id="page-evaluation" class="page" hidden>
+        <div class="page-header">
+          <div>
+            <h2>Evaluation</h2>
+            <p>Actual observed workspace metrics and optional ground-truth accuracy checks (no dummy data).</p>
+          </div>
+          <button type="button" id="refreshEvalBtn" class="btn btn-secondary">Refresh Metrics</button>
+        </div>
+
+        <div id="evalKpis" class="kpi-grid"></div>
+
+        <div class="split-grid">
+          <div class="card">
+            <h3>Extraction Field Coverage</h3>
+            <div id="evalFieldCoverage" class="table-wrap"></div>
+          </div>
+          <div class="card">
+            <h3>Verification Outcomes</h3>
+            <div id="evalOutcomes" class="table-wrap"></div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top: 18px;">
+          <h3>Ground-Truth Accuracy Check (Optional)</h3>
+          <p class="muted-text">
+            Upload a ground-truth JSON file (list of objects keyed by <code>document_id</code>) to measure actual field-match accuracy against extracted invoices.
+          </p>
+          <div class="action-row">
+            <input type="file" id="evalGtFile" accept=".json,application/json" />
+            <button type="button" id="evalGtBtn" class="btn btn-primary">Run Accuracy Check</button>
+          </div>
+          <div id="evalGtResults" style="margin-top: 14px;"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- API Key Update Modal -->
+  <div id="apiKeyModal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="apiKeyModalTitle">
+      <div class="card-head">
+        <h3 id="apiKeyModalTitle">Update Gemini API Key</h3>
+        <button type="button" id="closeApiKeyModalBtn" class="btn btn-sm">Close</button>
+      </div>
+      <p class="muted-text">
+        Enter your Google Gemini API key to enable automatic invoice reading and question answering for this running session. Your key is never shown back in the UI.
+      </p>
+      <form id="apiKeyForm">
+        <div class="form-group">
+          <label for="apiKeyInput">Gemini API Key</label>
+          <input type="password" id="apiKeyInput" placeholder="AIza..." required autocomplete="off" />
+        </div>
+        <div class="form-group">
+          <label for="apiModelInput">Model Name (optional)</label>
+          <input type="text" id="apiModelInput" placeholder="gemini-3.5-flash-lite" />
+        </div>
+        <div id="apiKeyFeedback"></div>
+        <div class="action-row">
+          <button type="submit" id="saveApiKeyBtn" class="btn btn-primary">Save API Key</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

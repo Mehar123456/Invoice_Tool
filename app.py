@@ -1,24 +1,43 @@
-"""InvoiceGuard — Streamlit AI-Powered Invoice Intelligence & Verification Application."""
+"""InvoiceGuard — FastAPI Backend & HTML/CSS/JS Frontend Entry Point."""
 
+from dataclasses import dataclass
+from functools import lru_cache
+import json
+import logging
+import mimetypes
 from pathlib import Path
 import sys
+from typing import Any
 
-import streamlit as st
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+import uvicorn
 
-# Ensure project root is importable regardless of launch working directory.
 PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from ai.embeddings import SentenceTransformerEmbeddings
-from ai.gemini_client import get_gemini_client
+from ai.gemini_client import GeminiClient, get_gemini_client
+from ai.voice_transcriber import transcribe_audio_bytes
 from config.settings import Settings, ensure_storage_directories, get_settings
-from core.exceptions import DuplicateDocumentError, InvoiceGuardError
+from core.exceptions import (
+    DocumentValidationError,
+    DuplicateDocumentError,
+    GeminiConfigurationError,
+    GeminiRateLimitError,
+    InvoiceGuardError,
+    OCRUnavailableError,
+)
 from core.logging_config import configure_logging
+from rag.memory_checkpointer import InMemoryConversationCheckpointer
 from rag.rag_chain import RagChain
 from rag.retriever import HybridRetriever
-from schemas.document import DocumentRecord
+from schemas.document import DocumentRecord, PageExtractionResult
 from schemas.invoice import ExtractedInvoiceData
+from schemas.verification import VerificationReport
 from services.document_service import DocumentService
 from services.invoice_service import InvoiceService
 from services.report_service import (
@@ -29,10 +48,25 @@ from services.report_service import (
 )
 from vectorstore.chroma_store import ChromaVectorStore
 
+logger = logging.getLogger(__name__)
+FRONTEND_DIR = PROJECT_ROOT / "frontend"
 
-@st.cache_resource
-def _get_runtime_components():
-    """Initialize and cache settings, embedder, ChromaDB store, Gemini client, and services."""
+
+@dataclass
+class RuntimeContainer:
+    settings: Settings
+    embedder: SentenceTransformerEmbeddings
+    vector_store: ChromaVectorStore
+    gemini_client: GeminiClient
+    doc_service: DocumentService
+    invoice_service: InvoiceService
+    retriever: HybridRetriever
+    checkpointer: InMemoryConversationCheckpointer
+    rag_chain: RagChain
+
+
+@lru_cache
+def get_runtime() -> RuntimeContainer:
     settings: Settings = get_settings()
     ensure_storage_directories(settings)
     configure_logging(settings.log_level, api_key=settings.gemini_api_key)
@@ -57,859 +91,594 @@ def _get_runtime_components():
         embedder=embedder,
         default_top_k=settings.retrieval_top_k,
     )
-    rag_chain = RagChain(retriever=retriever, gemini_client=gemini_client)
+    checkpointer = InMemoryConversationCheckpointer()
+    rag_chain = RagChain(
+        retriever=retriever,
+        gemini_client=gemini_client,
+        checkpointer=checkpointer,
+    )
+    return RuntimeContainer(
+        settings=settings,
+        embedder=embedder,
+        vector_store=vector_store,
+        gemini_client=gemini_client,
+        doc_service=doc_service,
+        invoice_service=invoice_service,
+        retriever=retriever,
+        checkpointer=checkpointer,
+        rag_chain=rag_chain,
+    )
+
+
+class ChatRequest(BaseModel):
+    question: str = Field(..., min_length=1, max_length=2000)
+    document_id: str | None = None
+    document_type: str | None = None
+    thread_id: str = "invoiceguard_default"
+    top_k: int | None = Field(default=None, ge=1, le=20)
+
+
+class ExtractRequest(BaseModel):
+    document_id: str = Field(..., min_length=1)
+    force_reextract: bool = False
+
+
+class VerifyRequest(BaseModel):
+    invoice_document_id: str = Field(..., min_length=1)
+    po_document_id: str | None = None
+
+
+class ApiKeyUpdateRequest(BaseModel):
+    api_key: str = Field(..., min_length=1)
+    model_name: str | None = None
+
+
+app = FastAPI(title="InvoiceGuard", version="2.0.0")
+
+
+def resolve_runtime(request: Request) -> RuntimeContainer:
+    custom = getattr(request.app.state, "runtime", None)
+    return custom if custom is not None else get_runtime()
+
+
+def _friendly_api_error(exc: Exception) -> tuple[int, str]:
+    if isinstance(exc, DuplicateDocumentError):
+        return (
+            409,
+            f"This file was already uploaded as '{exc.existing_file_name}'. "
+            "Check My Documents, or enable duplicate uploads to test duplicate detection.",
+        )
+    if isinstance(exc, DocumentValidationError):
+        return 400, str(exc)
+    if isinstance(exc, GeminiConfigurationError):
+        return (
+            503,
+            "Automatic document reading is not configured yet. Please add a valid GEMINI_API_KEY in .env.",
+        )
+    if isinstance(exc, GeminiRateLimitError):
+        return 429, "The document reading service is temporarily busy. Please wait a moment and try again."
+    if isinstance(exc, OCRUnavailableError):
+        return (
+            422,
+            "This looks like a scanned document or image, but Tesseract OCR is not installed on this system.",
+        )
+    if isinstance(exc, InvoiceGuardError):
+        return 400, str(exc)
+    return 500, "Something went wrong while processing your request. Please try again."
+
+
+@app.exception_handler(InvoiceGuardError)
+async def _handle_domain_error(_request: Request, exc: InvoiceGuardError) -> JSONResponse:
+    status_code, message = _friendly_api_error(exc)
+    return JSONResponse(status_code=status_code, content={"detail": message})
+
+
+@app.get("/api/health")
+async def api_health(rt: RuntimeContainer = Depends(resolve_runtime)) -> dict[str, Any]:
     return {
-        "settings": settings,
-        "embedder": embedder,
-        "vector_store": vector_store,
-        "gemini_client": gemini_client,
-        "doc_service": doc_service,
-        "invoice_service": invoice_service,
-        "rag_chain": rag_chain,
+        "status": "ok",
+        "app_name": rt.settings.app_name,
+        "api_configured": rt.gemini_client.is_configured(),
+        "model_name": rt.gemini_client.model_name,
+        "max_file_size_mb": rt.settings.max_file_size_mb,
+        "max_pdf_pages": rt.settings.max_pdf_pages,
     }
 
 
-def _status_badge(status: str) -> str:
-    if status == "PASS" or status == "Indexed":
-        return f":green[**{status}**]"
-    if status == "WARNING":
-        return f":orange[**{status}**]"
-    if status == "FAIL" or status == "Failed":
-        return f":red[**{status}**]"
-    return f"**{status}**"
+@app.post("/api/settings/api-key")
+async def api_update_api_key(
+    payload: ApiKeyUpdateRequest,
+    rt: RuntimeContainer = Depends(resolve_runtime),
+) -> dict[str, Any]:
+    new_key = payload.api_key.strip()
+    if not new_key or new_key in {"your_gemini_api_key", "your-gemini-api-key-here"}:
+        raise HTTPException(status_code=400, detail="Please enter a valid Gemini API key.")
+
+    rt.settings.gemini_api_key = new_key
+    rt.gemini_client.api_key = new_key
+    rt.gemini_client._client = None
+
+    if payload.model_name and payload.model_name.strip():
+        clean_model = payload.model_name.strip()
+        rt.settings.gemini_model = clean_model
+        rt.gemini_client.model_name = clean_model
+
+    return {
+        "updated": True,
+        "api_configured": rt.gemini_client.is_configured(),
+        "model_name": rt.gemini_client.model_name,
+    }
 
 
-def _doc_label(doc: DocumentRecord) -> str:
-    return f"{doc.document_id} — {doc.file_name} ({doc.document_type})"
+@app.get("/api/dashboard")
+async def api_dashboard(rt: RuntimeContainer = Depends(resolve_runtime)) -> dict[str, Any]:
+    docs = rt.doc_service.list_documents()
+    reports = list_saved_reports(rt.settings)
+    return {
+        "total_documents": len(docs),
+        "indexed_documents": sum(1 for d in docs if d.processing_status == "Indexed"),
+        "failed_documents": sum(1 for d in docs if d.processing_status == "Failed"),
+        "processing_documents": sum(
+            1 for d in docs if d.processing_status not in {"Indexed", "Failed"}
+        ),
+        "invoice_count": sum(1 for d in docs if d.document_type == "invoice"),
+        "purchase_order_count": sum(1 for d in docs if d.document_type == "purchase_order"),
+        "completed_verifications": len(reports),
+        "warning_count": sum(1 for r in reports if r.overall_status == "WARNING"),
+        "fail_count": sum(1 for r in reports if r.overall_status == "FAIL"),
+        "pass_count": sum(1 for r in reports if r.overall_status == "PASS"),
+        "recent_documents": [d.model_dump(mode="json") for d in docs[:10]],
+        "recent_reports": [r.model_dump(mode="json") for r in reports[:10]],
+        "all_documents": [d.model_dump(mode="json") for d in docs],
+        "all_reports": [r.model_dump(mode="json") for r in reports],
+    }
 
 
-def render_dashboard(runtime: dict) -> None:
-    st.header("Dashboard")
-    st.caption(
-        "Live overview of uploaded documents, indexing status, and deterministic verification results."
-    )
-
-    doc_service: DocumentService = runtime["doc_service"]
-    settings: Settings = runtime["settings"]
-    vector_store: ChromaVectorStore = runtime["vector_store"]
-
-    docs = doc_service.list_documents()
-    reports = list_saved_reports(settings)
-
-    total_docs = len(docs)
-    num_invoices = sum(1 for d in docs if d.document_type == "invoice")
-    num_pos = sum(1 for d in docs if d.document_type == "purchase_order")
-    num_indexed = sum(1 for d in docs if d.processing_status == "Indexed")
-    num_failed = sum(1 for d in docs if d.processing_status == "Failed")
-
-    num_verifications = len(reports)
-    num_warnings = sum(1 for r in reports if r.overall_status == "WARNING")
-    num_fails = sum(1 for r in reports if r.overall_status == "FAIL")
-
-    col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Total Documents", total_docs)
-    col2.metric("Invoices", num_invoices)
-    col3.metric("Purchase Orders", num_pos)
-    col4.metric("Indexed Chunks (ChromaDB)", vector_store.count_chunks())
-
-    col5, col6, col7, col8 = st.columns(4)
-    col5.metric("Processed Successfully", num_indexed)
-    col6.metric("Processing Errors", num_failed)
-    col7.metric("Completed Verifications", num_verifications)
-    col8.metric("Warnings / Failures", f"{num_warnings} / {num_fails}")
-
-    st.divider()
-    col_left, col_right = st.columns(2)
-
-    with col_left:
-        st.subheader("Recent Documents")
-        if not docs:
-            st.info("No documents uploaded yet. Go to **Upload Documents** to ingest PDFs.")
-        else:
-            rows = [
-                {
-                    "ID": d.document_id,
-                    "File": d.file_name,
-                    "Type": d.document_type,
-                    "Pages": d.page_count,
-                    "Chunks": d.chunk_count,
-                    "Status": d.processing_status,
-                }
-                for d in docs[:10]
-            ]
-            st.dataframe(rows, use_container_width=True, hide_index=True)
-
-    with col_right:
-        st.subheader("Recent Verification Reports")
-        if not reports:
-            st.info("No verification reports generated yet. Run a check in **Invoice Verification**.")
-        else:
-            rows = [
-                {
-                    "Report": r.report_id,
-                    "Document": r.document_id,
-                    "Invoice #": r.invoice_number or "—",
-                    "Vendor": r.vendor_name or "—",
-                    "Total": r.invoice_total or "—",
-                    "Result": r.overall_status,
-                }
-                for r in reports[:10]
-            ]
-            st.dataframe(rows, use_container_width=True, hide_index=True)
-
-
-def render_upload_page(runtime: dict) -> None:
-    st.header("Upload Documents")
-    settings: Settings = runtime["settings"]
-    doc_service: DocumentService = runtime["doc_service"]
-
-    st.write(
-        f"Upload one or more PDF files (invoices, purchase orders, GRNs, policies, agreements). "
-        f"Maximum file size: **{settings.max_file_size_mb} MB**, maximum pages: **{settings.max_pdf_pages}**."
-    )
-
-    doc_type_options = [
-        "auto",
-        "invoice",
-        "purchase_order",
-        "grn",
-        "policy",
-        "agreement",
-        "supporting",
-    ]
-    selected_type = st.selectbox(
-        "Document Type",
-        options=doc_type_options,
-        format_func=lambda val: "Auto-classify" if val == "auto" else val.replace("_", " ").title(),
-    )
-    allow_dup = st.checkbox(
-        "Allow duplicate file upload (for duplicate-verification testing)",
-        value=False,
-    )
-
-    uploaded_files = st.file_uploader(
-        "Choose PDF file(s)",
-        type=["pdf"],
-        accept_multiple_files=True,
-    )
-
-    if uploaded_files and st.button("Process & Index Uploaded PDFs", type="primary"):
-        total = len(uploaded_files)
-        overall_progress = st.progress(0, text="Starting document ingestion...")
-
-        for idx, uploaded_file in enumerate(uploaded_files, start=1):
-            with st.status(f"Processing {uploaded_file.name} ({idx}/{total})...", expanded=True) as status_box:
-                def _on_progress(stage: str, message: str) -> None:
-                    status_box.write(f"**{stage}:** {message}")
-
-                try:
-                    file_bytes = uploaded_file.getvalue()
-                    record = doc_service.ingest_pdf_bytes(
-                        file_name=uploaded_file.name,
-                        file_bytes=file_bytes,
-                        document_type=selected_type,
-                        allow_duplicate_upload=allow_dup,
-                        progress_callback=_on_progress,
-                    )
-                    if record.processing_status == "Indexed":
-                        status_box.update(
-                            label=f"Indexed {record.file_name} ({record.document_id})",
-                            state="complete",
-                        )
-                        st.success(
-                            f"{record.document_id} ({record.file_name}) — Type: `{record.document_type}`, "
-                            f"Pages: {record.page_count}, Chunks: {record.chunk_count}, OCR used: {record.ocr_used}"
-                        )
-                        if record.warnings:
-                            for warn in record.warnings:
-                                st.warning(warn)
-                    else:
-                        status_box.update(
-                            label=f"Failed: {record.file_name}",
-                            state="error",
-                        )
-                        st.error(
-                            f"{record.document_id} ({record.file_name}) failed: "
-                            f"{record.error_message or 'Unknown processing error.'}"
-                        )
-                except DuplicateDocumentError as exc:
-                    status_box.update(label=f"Skipped duplicate: {uploaded_file.name}", state="error")
-                    st.warning(str(exc))
-                except InvoiceGuardError as exc:
-                    status_box.update(label=f"Validation error: {uploaded_file.name}", state="error")
-                    st.error(str(exc))
-                except Exception as exc:
-                    status_box.update(label=f"Unexpected error: {uploaded_file.name}", state="error")
-                    st.error(f"Could not process '{uploaded_file.name}': {exc}")
-
-            overall_progress.progress(idx / total, text=f"Completed {idx} of {total} file(s)")
-
-
-def render_library_page(runtime: dict) -> None:
-    st.header("Document Library")
-    doc_service: DocumentService = runtime["doc_service"]
-
-    col_top_a, col_top_b = st.columns([3, 1])
-    with col_top_a:
-        type_filter = st.selectbox(
-            "Filter by document type",
-            options=["all", "invoice", "purchase_order", "grn", "policy", "agreement", "supporting"],
-        )
-    with col_top_b:
-        st.write("")
-        if st.button("Rebuild Vector DB"):
-            try:
-                count = doc_service.rebuild_vector_store()
-                st.success(f"Rebuilt ChromaDB vector index with {count} chunk(s).")
-            except Exception as exc:
-                st.error(f"Vector DB rebuild failed: {exc}")
-
-    docs = doc_service.list_documents(
-        document_type=None if type_filter == "all" else type_filter
-    )
-    if not docs:
-        st.info("No documents match the selected filter.")
-        return
-
-    table_rows = [
-        {
-            "Document ID": d.document_id,
-            "File Name": d.file_name,
-            "Type": d.document_type,
-            "Upload Date": d.upload_timestamp[:19].replace("T", " "),
-            "Pages": d.page_count,
-            "Status": d.processing_status,
-            "Chunks": d.chunk_count,
-            "Extraction": ", ".join(d.extraction_sources) if d.extraction_sources else "—",
-        }
-        for d in docs
-    ]
-    st.dataframe(table_rows, use_container_width=True, hide_index=True)
-
-    st.divider()
-    selected_id = st.selectbox(
-        "Inspect or manage a document",
-        options=[d.document_id for d in docs],
-        format_func=lambda doc_id: _doc_label(next(d for d in docs if d.document_id == doc_id)),
-    )
-    selected_doc = next(d for d in docs if d.document_id == selected_id)
-
-    action_col1, action_col2, _ = st.columns([1, 1, 3])
-    with action_col1:
-        if st.button("Reprocess Document"):
-            reprocessed = doc_service.reprocess_document(selected_doc.document_id)
-            if reprocessed.processing_status == "Indexed":
-                st.success(f"Reprocessed {reprocessed.document_id} ({reprocessed.chunk_count} chunks).")
-            else:
-                st.error(f"Reprocessing failed: {reprocessed.error_message}")
-            st.rerun()
-
-    with action_col2:
-        if st.button("Delete Document", type="secondary"):
-            if doc_service.delete_document(selected_doc.document_id):
-                st.success(f"Deleted {selected_doc.document_id} and its vector chunks.")
-                st.rerun()
-
-    meta_col1, meta_col2, meta_col3 = st.columns(3)
-    meta_col1.write(f"**Status:** {selected_doc.processing_status}")
-    meta_col1.write(f"**File Size:** {selected_doc.file_size:,} bytes")
-    meta_col2.write(f"**SHA-256:** `{selected_doc.sha256_hash[:16]}...`")
-    meta_col2.write(f"**OCR Used:** {'Yes' if selected_doc.ocr_used else 'No'}")
-    meta_col3.write(f"**Vendor:** {selected_doc.vendor_name or 'Not extracted'}")
-    meta_col3.write(
-        f"**Invoice / PO:** {selected_doc.invoice_number or '—'} / {selected_doc.po_number or '—'}"
-    )
-
-    if selected_doc.error_message:
-        st.error(f"Processing error: {selected_doc.error_message}")
-    for warn in selected_doc.warnings:
-        st.warning(warn)
-
-    content = doc_service.get_document_content(selected_doc.document_id)
-    if content is None:
-        st.info("No extracted text or chunks stored for this document.")
-        return
-
-    tab_text, tab_chunks = st.tabs(["Extracted Text", f"Chunks & Metadata ({len(content.chunks)})"])
-    with tab_text:
-        show_raw = st.checkbox("Show original raw text (before cleaning)", value=False)
-        for page in content.pages:
-            with st.expander(
-                f"Page {page.page_number} — {page.extraction_method} ({page.char_count} chars)",
-                expanded=(page.page_number == 1),
-            ):
-                text_to_show = page.raw_text if show_raw else page.cleaned_text
-                st.text(text_to_show or "[No readable text]")
-
-    with tab_chunks:
-        for chunk in content.chunks:
-            page_ref = chunk.metadata.get("page_numbers") or chunk.metadata.get("page_number")
-            with st.expander(f"{chunk.id} (Page {page_ref})"):
-                st.json(chunk.metadata)
-                st.text(chunk.text)
-
-
-def render_chat_page(runtime: dict) -> None:
-    st.header("Chat with Documents")
-    doc_service: DocumentService = runtime["doc_service"]
-    rag_chain: RagChain = runtime["rag_chain"]
-    gemini_client = runtime["gemini_client"]
-    settings: Settings = runtime["settings"]
-
-    if not gemini_client.is_configured():
-        st.warning(
-            "GEMINI_API_KEY is not configured in `.env`. Add a valid key to generate RAG answers."
-        )
-
-    docs = [d for d in doc_service.list_documents() if d.processing_status == "Indexed"]
-
-    if "chat_history" not in st.session_state:
-        st.session_state["chat_history"] = []
-
-    col_scope, col_type, col_clear = st.columns([2, 1, 1])
-    with col_scope:
-        scope_options = ["ALL"] + [d.document_id for d in docs]
-        selected_scope = st.selectbox(
-            "Document Scope",
-            options=scope_options,
-            format_func=lambda val: "All Uploaded Documents"
-            if val == "ALL"
-            else _doc_label(next(d for d in docs if d.document_id == val)),
-        )
-    with col_type:
-        doc_type_filter = st.selectbox(
-            "Document Type Filter",
-            options=["ALL", "invoice", "purchase_order", "grn", "policy", "agreement", "supporting"],
-        )
-    with col_clear:
-        st.write("")
-        if st.button("Clear Chat"):
-            st.session_state["chat_history"] = []
-            st.rerun()
-
-    for entry in st.session_state["chat_history"]:
-        with st.chat_message(entry["role"]):
-            st.markdown(entry["content"])
-            if entry.get("citations"):
-                st.caption("Sources: " + " | ".join(entry["citations"]))
-            if entry.get("chunks"):
-                with st.expander(f"Retrieved Source Chunks ({len(entry['chunks'])})"):
-                    for chunk in entry["chunks"]:
-                        meta = chunk.get("metadata") or {}
-                        st.markdown(
-                            f"**{chunk.get('id')}** — `{meta.get('file_name')}` "
-                            f"(Page {meta.get('page_numbers') or meta.get('page_number')}, "
-                            f"match: `{chunk.get('match_type', 'semantic')}`, "
-                            f"score: `{chunk.get('score', 0.0):.3f}`)"
-                        )
-                        st.text(chunk.get("text", ""))
-
-    prompt = st.chat_input("Ask a question about your uploaded invoices, POs, or policies...")
-    if prompt:
-        st.session_state["chat_history"].append({"role": "user", "content": prompt})
-        with st.chat_message("user"):
-            st.markdown(prompt)
-
-        filters = {}
-        if selected_scope != "ALL":
-            filters["document_id"] = selected_scope
-        if doc_type_filter != "ALL":
-            filters["document_type"] = doc_type_filter
-
-        with st.chat_message("assistant"):
-            with st.spinner("Retrieving relevant chunks and generating cited answer..."):
-                try:
-                    result = rag_chain.ask(
-                        prompt,
-                        top_k=settings.retrieval_top_k,
-                        filters=filters or None,
-                    )
-                    st.markdown(result.answer)
-                    if result.citations:
-                        st.caption("Sources: " + " | ".join(result.citations))
-                    if result.retrieved_chunks:
-                        with st.expander(
-                            f"Retrieved Source Chunks ({len(result.retrieved_chunks)})"
-                        ):
-                            for chunk in result.retrieved_chunks:
-                                meta = chunk.get("metadata") or {}
-                                st.markdown(
-                                    f"**{chunk.get('id')}** — `{meta.get('file_name')}` "
-                                    f"(Page {meta.get('page_numbers') or meta.get('page_number')}, "
-                                    f"match: `{chunk.get('match_type', 'semantic')}`, "
-                                    f"score: `{chunk.get('score', 0.0):.3f}`)"
-                                )
-                                st.text(chunk.get("text", ""))
-
-                    st.session_state["chat_history"].append(
-                        {
-                            "role": "assistant",
-                            "content": result.answer,
-                            "citations": result.citations,
-                            "chunks": result.retrieved_chunks,
-                        }
-                    )
-                except InvoiceGuardError as exc:
-                    st.error(str(exc))
-                except Exception as exc:
-                    st.error(f"Could not answer question: {exc}")
-
-
-def render_extraction_page(runtime: dict) -> None:
-    st.header("Invoice Extraction")
-    doc_service: DocumentService = runtime["doc_service"]
-    invoice_service: InvoiceService = runtime["invoice_service"]
-
-    docs = [d for d in doc_service.list_documents() if d.processing_status == "Indexed"]
-    if not docs:
-        st.info("No indexed documents available yet. Upload a PDF first.")
-        return
-
-    selected_id = st.selectbox(
-        "Select Invoice or Purchase Order Document",
-        options=[d.document_id for d in docs],
-        format_func=lambda doc_id: _doc_label(next(d for d in docs if d.document_id == doc_id)),
-    )
-
-    col_btn, col_force = st.columns([1, 2])
-    with col_force:
-        force_reextract = st.checkbox(
-            "Force re-run Gemini extraction (ignore cached JSON)",
-            value=False,
-        )
-    with col_btn:
-        run_clicked = st.button("Run Extraction", type="primary")
-
-    extracted: ExtractedInvoiceData | None = invoice_service.get_saved_extraction(selected_id)
-
-    if run_clicked:
-        with st.spinner("Extracting structured invoice data with Gemini..."):
-            try:
-                extracted = invoice_service.extract_document(
-                    selected_id,
-                    force_reextract=force_reextract,
-                )
-                st.success(f"Structured JSON extracted and saved for {selected_id}.")
-            except InvoiceGuardError as exc:
-                st.error(str(exc))
-            except Exception as exc:
-                st.error(f"Extraction failed: {exc}")
-
-    if extracted is None:
-        st.info("Click **Run Extraction** to extract structured JSON fields for this document.")
-        return
-
-    st.subheader("Invoice Header Details")
-    col1, col2, col3 = st.columns(3)
-    col1.write(f"**Invoice Number:** {extracted.invoice_number or 'null'}")
-    col1.write(f"**Invoice Date:** {extracted.invoice_date or 'null'}")
-    col1.write(f"**Due Date:** {extracted.due_date or 'null'}")
-    col1.write(f"**PO Number:** {extracted.purchase_order_number or 'null'}")
-
-    col2.write(f"**Vendor Name:** {extracted.vendor_name or 'null'}")
-    col2.write(f"**Vendor Tax ID:** {extracted.vendor_tax_id or 'null'}")
-    col2.write(f"**Vendor Address:** {extracted.vendor_address or 'null'}")
-    col2.write(f"**Payment Terms:** {extracted.payment_terms or 'null'}")
-
-    col3.write(f"**Customer Name:** {extracted.customer_name or 'null'}")
-    col3.write(f"**Currency:** {extracted.currency or 'null'}")
-    col3.write(f"**Subtotal:** {extracted.subtotal if extracted.subtotal is not None else 'null'}")
-    col3.write(f"**Tax Amount:** {extracted.tax_amount if extracted.tax_amount is not None else 'null'}")
-    col3.write(f"**Discount:** {extracted.discount if extracted.discount is not None else 'null'}")
-    col3.write(f"**Grand Total:** {extracted.grand_total if extracted.grand_total is not None else 'null'}")
-
-    st.subheader(f"Line Items ({len(extracted.line_items)})")
-    if not extracted.line_items:
-        st.warning("No line items were extracted.")
-    else:
-        item_rows = [
-            {
-                "Description": item.description or "null",
-                "Code": item.item_code or "—",
-                "Qty": str(item.quantity) if item.quantity is not None else "null",
-                "Unit": item.unit or "—",
-                "Unit Price": str(item.unit_price) if item.unit_price is not None else "null",
-                "Tax Rate": str(item.tax_rate) if item.tax_rate is not None else "—",
-                "Tax Amt": str(item.tax_amount) if item.tax_amount is not None else "—",
-                "Line Total": str(item.line_total) if item.line_total is not None else "null",
-                "Page": item.source_page if item.source_page is not None else "?",
-            }
-            for item in extracted.line_items
+@app.get("/api/documents")
+async def api_list_documents(
+    search: str | None = Query(default=None),
+    document_type: str | None = Query(default=None),
+    rt: RuntimeContainer = Depends(resolve_runtime),
+) -> dict[str, Any]:
+    type_filter = None if not document_type or document_type == "all" else document_type
+    docs = rt.doc_service.list_documents(document_type=type_filter)
+    if search and search.strip():
+        q = search.strip().lower()
+        docs = [
+            d
+            for d in docs
+            if q in d.document_id.lower()
+            or q in d.file_name.lower()
+            or q in (d.vendor_name or "").lower()
+            or q in (d.invoice_number or "").lower()
+            or q in (d.po_number or "").lower()
         ]
-        st.dataframe(item_rows, use_container_width=True, hide_index=True)
+    return {"documents": [d.model_dump(mode="json") for d in docs], "total": len(docs)}
 
-    col_miss, col_amb = st.columns(2)
-    with col_miss:
-        st.subheader("Missing Fields")
-        if extracted.missing_fields:
-            st.warning(", ".join(extracted.missing_fields))
-        else:
-            st.success("All critical fields present.")
-    with col_amb:
-        st.subheader("Ambiguous Fields")
-        if extracted.ambiguous_fields:
-            st.warning(", ".join(extracted.ambiguous_fields))
-        else:
-            st.write("None flagged.")
 
-    with st.expander(f"Evidence & Page References ({len(extracted.evidence)})"):
-        if not extracted.evidence:
-            st.write("No field-level evidence snippets recorded.")
-        else:
-            for ev in extracted.evidence:
-                st.markdown(
-                    f"- **{ev.field_name}** (Page {ev.page_number if ev.page_number is not None else '?'}): "
-                    f"`{ev.snippet or ''}` {ev.note or ''}"
-                )
+@app.get("/api/documents/{document_id}")
+async def api_get_document(
+    document_id: str,
+    rt: RuntimeContainer = Depends(resolve_runtime),
+) -> dict[str, Any]:
+    doc = rt.doc_service.get_document(document_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    content = rt.doc_service.get_document_content(document_id)
+    extracted = rt.invoice_service.get_saved_extraction(document_id)
+    return {
+        "document": doc.model_dump(mode="json"),
+        "pages": [p.model_dump(mode="json") for p in content.pages] if content else [],
+        "chunk_count": len(content.chunks) if content else doc.chunk_count,
+        "has_extracted_invoice": extracted is not None,
+        "extracted_invoice": extracted.model_dump(mode="json") if extracted else None,
+    }
 
-    st.download_button(
-        label="Download Extracted JSON",
-        data=extracted.model_dump_json(indent=2),
-        file_name=f"{extracted.document_id}_invoice.json",
-        mime="application/json",
+
+@app.get("/api/documents/{document_id}/file")
+async def api_get_document_file(
+    document_id: str,
+    rt: RuntimeContainer = Depends(resolve_runtime),
+) -> Response:
+    doc = rt.doc_service.get_document(document_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    file_path = Path(doc.file_path).resolve()
+    upload_root = rt.settings.upload_dir_path.resolve()
+    if not str(file_path).startswith(str(upload_root)) or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="Stored file not found.")
+    media_type, _ = mimetypes.guess_type(doc.file_name)
+    return FileResponse(
+        path=file_path,
+        media_type=media_type or "application/octet-stream",
+        headers={"Content-Disposition": f'inline; filename="{doc.file_name}"'},
     )
 
 
-def render_verification_page(runtime: dict) -> None:
-    st.header("Invoice Verification")
-    st.caption(
-        "Deterministic Python Decimal verification, PO comparison, and duplicate detection. "
-        "Advisory only — humans make all approval and payment decisions."
-    )
+@app.post("/api/documents/upload")
+async def api_upload_documents(
+    files: list[UploadFile] = File(...),
+    document_type: str = Form("auto"),
+    allow_duplicate_upload: bool = Form(False),
+    rt: RuntimeContainer = Depends(resolve_runtime),
+) -> dict[str, Any]:
+    if not files:
+        raise HTTPException(status_code=400, detail="Please select at least one file to upload.")
 
-    doc_service: DocumentService = runtime["doc_service"]
-    invoice_service: InvoiceService = runtime["invoice_service"]
-    settings: Settings = runtime["settings"]
-
-    docs = [d for d in doc_service.list_documents() if d.processing_status == "Indexed"]
-    if not docs:
-        st.info("No indexed documents available yet.")
-        return
-
-    invoice_candidates = [d for d in docs if d.document_type == "invoice"] or docs
-    selected_inv_id = st.selectbox(
-        "Select Invoice to Verify",
-        options=[d.document_id for d in invoice_candidates],
-        format_func=lambda doc_id: _doc_label(next(d for d in invoice_candidates if d.document_id == doc_id)),
-    )
-
-    po_candidates = [d for d in docs if d.document_id != selected_inv_id]
-    po_options = ["AUTO"] + [d.document_id for d in po_candidates]
-    selected_po_option = st.selectbox(
-        "Associated Purchase Order (optional)",
-        options=po_options,
-        format_func=lambda val: "Auto-match by PO number (or None)"
-        if val == "AUTO"
-        else _doc_label(next(d for d in po_candidates if d.document_id == val)),
-    )
-
-    report = load_saved_report(selected_inv_id, settings)
-
-    if st.button("Run Verification", type="primary"):
-        with st.spinner("Running deterministic financial, PO, and duplicate checks..."):
-            try:
-                target_doc = doc_service.get_document(selected_inv_id)
-                if target_doc is None:
-                    raise InvoiceGuardError(f"Document {selected_inv_id} not found.")
-
-                target_invoice = invoice_service.get_saved_extraction(selected_inv_id)
-                if target_invoice is None:
-                    target_invoice = invoice_service.extract_document(selected_inv_id)
-
-                po_invoice: ExtractedInvoiceData | None = None
-                if selected_po_option != "AUTO":
-                    po_invoice = invoice_service.get_saved_extraction(selected_po_option)
-                    if po_invoice is None:
-                        po_invoice = invoice_service.extract_document(selected_po_option)
-                elif target_invoice.purchase_order_number:
-                    target_po_norm = target_invoice.purchase_order_number.strip().lower()
-                    for cand in docs:
-                        if cand.document_id == selected_inv_id or cand.document_type != "purchase_order":
-                            continue
-                        cand_ext = invoice_service.get_saved_extraction(cand.document_id)
-                        if cand_ext:
-                            cand_po = (cand_ext.purchase_order_number or cand_ext.invoice_number or "").strip().lower()
-                            if cand_po and cand_po == target_po_norm:
-                                po_invoice = cand_ext
-                                break
-
-                extracted_map: dict[str, ExtractedInvoiceData] = {}
-                for doc in docs:
-                    ext = invoice_service.get_saved_extraction(doc.document_id)
-                    if ext is not None:
-                        extracted_map[doc.document_id] = ext
-
-                report = generate_verification_report(
-                    target_doc=target_doc,
-                    target_invoice=target_invoice,
-                    po_invoice=po_invoice,
-                    all_documents=docs,
-                    extracted_by_doc_id=extracted_map,
-                    settings=settings,
-                )
-                st.success(f"Verification complete: {report.overall_status}")
-            except InvoiceGuardError as exc:
-                st.error(str(exc))
-            except Exception as exc:
-                st.error(f"Verification failed: {exc}")
-
-    if report is None:
-        st.info("Click **Run Verification** to verify arithmetic, PO match, and duplicates.")
-        return
-
-    st.subheader("Verification Outcome")
-    st.markdown(f"**Overall Status:** {_status_badge(report.overall_status)}")
-    st.info(report.advisory_notice)
-    st.write(f"**Recommended Next Action:** {report.recommended_next_action}")
-
-    st.subheader("1. Financial Arithmetic Checks")
-    arith_rows = [
-        {
-            "Check": c.check_name,
-            "Status": c.status,
-            "Expected": c.expected or "—",
-            "Actual": c.actual or "—",
-            "Explanation": c.explanation,
-        }
-        for c in report.arithmetic_checks
-    ]
-    st.dataframe(arith_rows, use_container_width=True, hide_index=True)
-
-    st.subheader("2. Purchase Order Comparison")
-    st.markdown(f"**PO Check Status:** {_status_badge(report.po_comparison.status)} — {report.po_comparison.summary}")
-    if report.po_comparison.item_comparisons:
-        po_rows = [
-            {
-                "Item": item.description,
-                "Status": item.status,
-                "Invoice Qty": item.invoice_qty or "—",
-                "PO Qty": item.po_qty or "—",
-                "Invoice Price": item.invoice_unit_price or "—",
-                "PO Price": item.po_unit_price or "—",
-                "Explanation": item.explanation,
-            }
-            for item in report.po_comparison.item_comparisons
-        ]
-        st.dataframe(po_rows, use_container_width=True, hide_index=True)
-    if report.po_comparison.missing_po_items:
-        st.warning("Unbilled PO items: " + ", ".join(report.po_comparison.missing_po_items))
-
-    st.subheader("3. Duplicate Detection")
-    st.markdown(f"**Duplicate Status:** {_status_badge(report.duplicate_check.status)} — {report.duplicate_check.summary}")
-    if report.duplicate_check.matches:
-        dup_rows = [
-            {
-                "Matched Doc": m.matched_document_id,
-                "File": m.matched_file_name,
-                "Level": m.match_level,
-                "Vendor": m.vendor_name or "—",
-                "Invoice #": m.invoice_number or "—",
-                "Total": f"{m.grand_total or '—'} {m.currency or ''}".strip(),
-                "Reason": m.reason,
-            }
-            for m in report.duplicate_check.matches
-        ]
-        st.dataframe(dup_rows, use_container_width=True, hide_index=True)
-
-    with st.expander("Explainable Report Details (Warnings, Evidence & Sources)"):
-        st.write("**Missing Information:**", ", ".join(report.missing_information) or "None")
-        if report.warnings:
-            st.write("**Warnings:**")
-            for w in report.warnings:
-                st.write(f"- {w}")
-        if report.supporting_evidence:
-            st.write("**Supporting Evidence:**")
-            for ev in report.supporting_evidence:
-                st.write(f"- {ev}")
-        if report.source_references:
-            st.write("**Source References:**", "; ".join(report.source_references))
-
-    dl1, dl2 = st.columns(2)
-    with dl1:
-        st.download_button(
-            label="Download Report (JSON)",
-            data=report.model_dump_json(indent=2),
-            file_name=f"{report.document_id}_verification_report.json",
-            mime="application/json",
-        )
-    with dl2:
-        pdf_bytes = render_report_pdf_bytes(report)
-        st.download_button(
-            label="Download Report (PDF)",
-            data=pdf_bytes,
-            file_name=f"{report.document_id}_verification_report.pdf",
-            mime="application/pdf",
-        )
-
-
-def render_evaluation_page(runtime: dict) -> None:
-    st.header("Evaluation")
-    st.caption(
-        "Observed system metrics from actual processed documents and optional ground-truth comparison."
-    )
-
-    doc_service: DocumentService = runtime["doc_service"]
-    invoice_service: InvoiceService = runtime["invoice_service"]
-    settings: Settings = runtime["settings"]
-
-    docs = doc_service.list_documents()
-    extracted_list = invoice_service.list_extracted_invoices()
-    reports = list_saved_reports(settings)
-
-    st.subheader("Observed Operational Metrics (Current Workspace)")
-    if not docs:
-        st.info(
-            "No documents have been ingested yet, so live workspace metrics and evaluation checks have not run."
-        )
-    else:
-        indexed_docs = [d for d in docs if d.processing_status == "Indexed"]
-        docs_with_pages = [d for d in indexed_docs if d.page_count > 0]
-
-        col1, col2, col3, col4 = st.columns(4)
-        col1.metric("Ingestion Success Rate", f"{len(indexed_docs)}/{len(docs)}")
-        col2.metric("Documents Extracted (JSON)", len(extracted_list))
-        col3.metric("Verification Reports", len(reports))
-        col4.metric("Page-Indexed Documents", len(docs_with_pages))
-
-        if extracted_list:
-            key_fields = ("invoice_number", "invoice_date", "vendor_name", "currency", "grand_total")
-            present_counts = {
-                field: sum(1 for item in extracted_list if getattr(item, field) is not None)
-                for field in key_fields
-            }
-            st.write("**Extracted Field Coverage (across extracted documents):**")
-            st.dataframe(
-                [
-                    {
-                        "Field": field,
-                        "Present Count": f"{count}/{len(extracted_list)}",
-                        "Coverage %": f"{(count / len(extracted_list)) * 100:.1f}%",
-                    }
-                    for field, count in present_counts.items()
-                ],
-                use_container_width=True,
-                hide_index=True,
-            )
-
-        if reports:
-            st.write("**Verification Outcome Breakdown:**")
-            st.dataframe(
-                [
-                    {"Outcome": status_val, "Count": sum(1 for r in reports if r.overall_status == status_val)}
-                    for status_val in ("PASS", "WARNING", "FAIL")
-                ],
-                use_container_width=True,
-                hide_index=True,
-            )
-
-    st.divider()
-    st.subheader("Ground-Truth Accuracy Evaluation")
-    st.info(
-        "Ground-truth accuracy (extraction field accuracy, line-item accuracy, retrieval relevance, "
-        "and citation correctness) is only computed when you supply an actual ground-truth JSON file. "
-        "InvoiceGuard never displays fabricated evaluation scores."
-    )
-
-    gt_file = st.file_uploader("Upload Ground-Truth Evaluation JSON (optional)", type=["json"])
-    if gt_file is not None:
-        import json
-
+    results: list[dict[str, Any]] = []
+    for upload in files:
+        filename = upload.filename or "uploaded_file"
         try:
-            gt_records = json.loads(gt_file.getvalue().decode("utf-8"))
-            if not isinstance(gt_records, list) or not gt_records:
-                st.warning("Ground-truth JSON must be a non-empty list of objects keyed by `document_id`.")
+            file_bytes = await upload.read()
+            record = rt.doc_service.ingest_document_bytes(
+                file_name=filename,
+                file_bytes=file_bytes,
+                document_type=document_type,
+                allow_duplicate_upload=allow_duplicate_upload,
+            )
+            if record.processing_status == "Indexed":
+                results.append(
+                    {
+                        "file_name": filename,
+                        "success": True,
+                        "message": f"Uploaded and ready to search ({record.page_count} page(s)).",
+                        "document": record.model_dump(mode="json"),
+                    }
+                )
             else:
-                eval_rows = []
-                matched_fields_total = 0
-                compared_fields_total = 0
-                for gt in gt_records:
-                    doc_id = gt.get("document_id")
-                    extracted = invoice_service.get_saved_extraction(doc_id) if doc_id else None
-                    if extracted is None:
-                        eval_rows.append(
-                            {"Document ID": doc_id or "?", "Status": "No extraction JSON found", "Field Match": "—"}
-                        )
-                        continue
-                    fields_to_check = [k for k in ("invoice_number", "invoice_date", "vendor_name", "currency", "grand_total") if k in gt]
-                    hits = 0
-                    for k in fields_to_check:
-                        compared_fields_total += 1
-                        actual_val = getattr(extracted, k)
-                        if str(actual_val) == str(gt[k]):
-                            hits += 1
-                            matched_fields_total += 1
-                    eval_rows.append(
-                        {
-                            "Document ID": doc_id,
-                            "Status": "Compared",
-                            "Field Match": f"{hits}/{len(fields_to_check)}",
-                        }
-                    )
-                if compared_fields_total > 0:
-                    st.metric(
-                        "Measured Field Accuracy",
-                        f"{(matched_fields_total / compared_fields_total) * 100:.1f}% "
-                        f"({matched_fields_total}/{compared_fields_total})",
-                    )
-                st.dataframe(eval_rows, use_container_width=True, hide_index=True)
+                results.append(
+                    {
+                        "file_name": filename,
+                        "success": False,
+                        "message": record.error_message or "We could not read text from this document.",
+                        "document": record.model_dump(mode="json"),
+                    }
+                )
         except Exception as exc:
-            st.error(f"Could not evaluate ground-truth JSON: {exc}")
+            logger.warning("Upload failed for %s: %s", filename, exc)
+            _, friendly_msg = _friendly_api_error(exc)
+            results.append(
+                {
+                    "file_name": filename,
+                    "success": False,
+                    "message": friendly_msg,
+                    "document": None,
+                }
+            )
+    return {"results": results}
 
 
-def main() -> None:
-    st.set_page_config(
-        page_title="InvoiceGuard — Invoice Intelligence & Verification",
-        page_icon="🛡️",
-        layout="wide",
+@app.post("/api/documents/{document_id}/reprocess")
+async def api_reprocess_document(
+    document_id: str,
+    rt: RuntimeContainer = Depends(resolve_runtime),
+) -> dict[str, Any]:
+    if rt.doc_service.get_document(document_id) is None:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    updated = rt.doc_service.reprocess_document(document_id)
+    content = rt.doc_service.get_document_content(document_id)
+    extracted = rt.invoice_service.get_saved_extraction(document_id)
+    return {
+        "document": updated.model_dump(mode="json"),
+        "pages": [p.model_dump(mode="json") for p in content.pages] if content else [],
+        "chunk_count": len(content.chunks) if content else updated.chunk_count,
+        "has_extracted_invoice": extracted is not None,
+        "extracted_invoice": extracted.model_dump(mode="json") if extracted else None,
+    }
+
+
+@app.delete("/api/documents")
+async def api_clear_all_documents(rt: RuntimeContainer = Depends(resolve_runtime)) -> dict[str, Any]:
+    deleted_count = rt.doc_service.clear_all_documents()
+    return {"cleared": True, "deleted_count": deleted_count}
+
+
+@app.delete("/api/documents/{document_id}")
+async def api_delete_document(
+    document_id: str,
+    rt: RuntimeContainer = Depends(resolve_runtime),
+) -> dict[str, Any]:
+    if not rt.doc_service.delete_document(document_id):
+        raise HTTPException(status_code=404, detail="Document not found.")
+    return {"deleted": True, "document_id": document_id}
+
+
+@app.post("/api/documents/rebuild-index")
+async def api_rebuild_index(rt: RuntimeContainer = Depends(resolve_runtime)) -> dict[str, Any]:
+    count = rt.doc_service.rebuild_vector_store()
+    return {"rebuilt": True, "chunk_count": count}
+
+
+@app.get("/api/chat/threads")
+async def api_chat_threads(rt: RuntimeContainer = Depends(resolve_runtime)) -> dict[str, Any]:
+    return {"threads": rt.checkpointer.list_threads()}
+
+
+@app.get("/api/chat/history")
+async def api_chat_history(
+    thread_id: str = Query(default="invoiceguard_default"),
+    rt: RuntimeContainer = Depends(resolve_runtime),
+) -> dict[str, Any]:
+    return {"thread_id": thread_id, "messages": rt.checkpointer.get_history(thread_id)}
+
+
+@app.post("/api/chat")
+async def api_chat(
+    payload: ChatRequest,
+    rt: RuntimeContainer = Depends(resolve_runtime),
+) -> dict[str, Any]:
+    filters: dict[str, Any] = {}
+    if payload.document_id and payload.document_id != "ALL":
+        filters["document_id"] = payload.document_id
+    if payload.document_type and payload.document_type != "ALL":
+        filters["document_type"] = payload.document_type
+
+    result = rt.rag_chain.ask(
+        payload.question,
+        top_k=payload.top_k or rt.settings.retrieval_top_k,
+        filters=filters or None,
+        thread_id=payload.thread_id,
+    )
+    chunks = []
+    for ch in result.retrieved_chunks:
+        meta = ch.get("metadata") or {}
+        chunks.append(
+            {
+                "id": str(ch.get("id", "")),
+                "file_name": str(meta.get("file_name") or "Document"),
+                "page_ref": str(meta.get("page_numbers") or meta.get("page_number") or "?"),
+                "match_type": str(ch.get("match_type") or "semantic"),
+                "score": float(ch.get("score") or 0.0),
+                "text": str(ch.get("text") or ""),
+            }
+        )
+    return {
+        "question": result.question,
+        "answer": result.answer,
+        "citations": result.citations,
+        "chunks": chunks,
+        "has_context": result.has_context,
+    }
+
+
+@app.post("/api/chat/clear")
+async def api_chat_clear(
+    thread_id: str = Query(default="invoiceguard_default"),
+    rt: RuntimeContainer = Depends(resolve_runtime),
+) -> dict[str, Any]:
+    rt.rag_chain.clear_history(thread_id)
+    return {"cleared": True, "thread_id": thread_id}
+
+
+@app.post("/api/voice/transcribe")
+async def api_voice_transcribe(
+    audio: UploadFile = File(...),
+    rt: RuntimeContainer = Depends(resolve_runtime),
+) -> dict[str, Any]:
+    audio_bytes = await audio.read()
+    text = transcribe_audio_bytes(
+        audio_bytes,
+        file_name=audio.filename or "voice.webm",
+        model_name=rt.settings.whisper_model,
+    )
+    return {"text": text}
+
+
+@app.post("/api/invoices/extract", response_model=ExtractedInvoiceData)
+async def api_extract_invoice(
+    payload: ExtractRequest,
+    rt: RuntimeContainer = Depends(resolve_runtime),
+) -> ExtractedInvoiceData:
+    if rt.doc_service.get_document(payload.document_id) is None:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    return rt.invoice_service.extract_document(
+        payload.document_id,
+        force_reextract=payload.force_reextract,
     )
 
-    runtime = _get_runtime_components()
-    settings: Settings = runtime["settings"]
-    gemini_client = runtime["gemini_client"]
 
-    with st.sidebar:
-        st.title("InvoiceGuard")
-        st.caption("AI-Powered Invoice Intelligence & Verification")
+@app.get("/api/invoices/{document_id}", response_model=ExtractedInvoiceData)
+async def api_get_extracted_invoice(
+    document_id: str,
+    rt: RuntimeContainer = Depends(resolve_runtime),
+) -> ExtractedInvoiceData:
+    extracted = rt.invoice_service.get_saved_extraction(document_id)
+    if extracted is None:
+        raise HTTPException(status_code=404, detail="No extracted invoice details found yet.")
+    return extracted
 
-        page = st.radio(
-            "Navigation",
-            options=[
-                "Dashboard",
-                "Upload Documents",
-                "Document Library",
-                "Chat with Documents",
-                "Invoice Extraction",
-                "Invoice Verification",
-                "Evaluation",
-            ],
+
+@app.post("/api/invoices/verify", response_model=VerificationReport)
+async def api_verify_invoice(
+    payload: VerifyRequest,
+    rt: RuntimeContainer = Depends(resolve_runtime),
+) -> VerificationReport:
+    target_doc = rt.doc_service.get_document(payload.invoice_document_id)
+    if target_doc is None:
+        raise HTTPException(status_code=404, detail="Selected invoice document was not found.")
+
+    target_invoice = rt.invoice_service.get_saved_extraction(payload.invoice_document_id)
+    if target_invoice is None:
+        target_invoice = rt.invoice_service.extract_document(payload.invoice_document_id)
+
+    docs = [d for d in rt.doc_service.list_documents() if d.processing_status == "Indexed"]
+
+    po_invoice: ExtractedInvoiceData | None = None
+    if payload.po_document_id and payload.po_document_id != "AUTO":
+        if rt.doc_service.get_document(payload.po_document_id) is None:
+            raise HTTPException(status_code=404, detail="Selected purchase order document was not found.")
+        po_invoice = rt.invoice_service.get_saved_extraction(payload.po_document_id)
+        if po_invoice is None:
+            po_invoice = rt.invoice_service.extract_document(payload.po_document_id)
+    elif target_invoice.purchase_order_number:
+        target_po_norm = target_invoice.purchase_order_number.strip().lower()
+        for cand in docs:
+            if cand.document_id == payload.invoice_document_id or cand.document_type != "purchase_order":
+                continue
+            cand_ext = rt.invoice_service.get_saved_extraction(cand.document_id)
+            if cand_ext:
+                cand_po = (
+                    cand_ext.purchase_order_number or cand_ext.invoice_number or ""
+                ).strip().lower()
+                if cand_po and cand_po == target_po_norm:
+                    po_invoice = cand_ext
+                    break
+
+    extracted_map = {
+        doc.document_id: ext
+        for doc in docs
+        if (ext := rt.invoice_service.get_saved_extraction(doc.document_id)) is not None
+    }
+    return generate_verification_report(
+        target_doc=target_doc,
+        target_invoice=target_invoice,
+        po_invoice=po_invoice,
+        all_documents=docs,
+        extracted_by_doc_id=extracted_map,
+        settings=rt.settings,
+    )
+
+
+@app.get("/api/reports/{document_id}", response_model=VerificationReport)
+async def api_get_report(
+    document_id: str,
+    rt: RuntimeContainer = Depends(resolve_runtime),
+) -> VerificationReport:
+    report = load_saved_report(document_id, rt.settings)
+    if report is None:
+        raise HTTPException(status_code=404, detail="Verification report not found.")
+    return report
+
+
+@app.get("/api/reports/{document_id}/download/json")
+async def api_download_report_json(
+    document_id: str,
+    rt: RuntimeContainer = Depends(resolve_runtime),
+) -> Response:
+    report = load_saved_report(document_id, rt.settings)
+    if report is None:
+        raise HTTPException(status_code=404, detail="Verification report not found.")
+    return Response(
+        content=report.model_dump_json(indent=2),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{document_id}_verification_report.json"'},
+    )
+
+
+@app.get("/api/reports/{document_id}/download/pdf")
+async def api_download_report_pdf(
+    document_id: str,
+    rt: RuntimeContainer = Depends(resolve_runtime),
+) -> Response:
+    report = load_saved_report(document_id, rt.settings)
+    if report is None:
+        raise HTTPException(status_code=404, detail="Verification report not found.")
+    return Response(
+        content=render_report_pdf_bytes(report),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{document_id}_verification_report.pdf"'},
+    )
+
+
+@app.get("/api/evaluation")
+async def api_evaluation(rt: RuntimeContainer = Depends(resolve_runtime)) -> dict[str, Any]:
+    docs = rt.doc_service.list_documents()
+    indexed_docs = [d for d in docs if d.processing_status == "Indexed"]
+    failed_docs = [d for d in docs if d.processing_status == "Failed"]
+    extracted_list = rt.invoice_service.list_extracted_invoices()
+    reports = list_saved_reports(rt.settings)
+
+    key_fields = (
+        ("invoice_number", "Invoice Number"),
+        ("invoice_date", "Invoice Date"),
+        ("vendor_name", "Vendor Name"),
+        ("currency", "Currency"),
+        ("grand_total", "Grand Total"),
+    )
+    total_ext = len(extracted_list)
+    field_coverage = []
+    for field_name, label in key_fields:
+        present = sum(1 for item in extracted_list if getattr(item, field_name) is not None)
+        field_coverage.append(
+            {
+                "field_name": field_name,
+                "label": label,
+                "present_count": present,
+                "total_count": total_ext,
+                "coverage_pct": round((present / total_ext) * 100.0, 1) if total_ext > 0 else 0.0,
+            }
         )
 
-        st.divider()
-        st.write(f"**Model:** `{settings.gemini_model}`")
-        st.write(f"**Embeddings:** `{settings.embedding_model}`")
-        st.write(
-            "**Gemini API:** "
-            + ("Configured" if gemini_client.is_configured() else "Missing / Placeholder")
-        )
-        st.caption(
-            "Decision-support only: InvoiceGuard never automatically approves invoices or authorizes payments."
+    return {
+        "total_documents": len(docs),
+        "indexed_documents": len(indexed_docs),
+        "failed_documents": len(failed_docs),
+        "extracted_invoices_count": total_ext,
+        "verification_reports_count": len(reports),
+        "indexed_chunks_count": rt.vector_store.count_chunks(),
+        "field_coverage": field_coverage,
+        "verification_outcomes": [
+            {"status": s, "count": sum(1 for r in reports if r.overall_status == s)}
+            for s in ("PASS", "WARNING", "FAIL")
+        ],
+    }
+
+
+@app.post("/api/evaluation/ground-truth")
+async def api_ground_truth_eval(
+    file: UploadFile = File(...),
+    rt: RuntimeContainer = Depends(resolve_runtime),
+) -> dict[str, Any]:
+    try:
+        gt_records = json.loads((await file.read()).decode("utf-8"))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Could not read JSON file. Please upload valid UTF-8 JSON.") from exc
+
+    if not isinstance(gt_records, list) or not gt_records:
+        raise HTTPException(
+            status_code=400,
+            detail="Ground-truth JSON must be a non-empty list of objects keyed by document_id.",
         )
 
-    if page == "Dashboard":
-        render_dashboard(runtime)
-    elif page == "Upload Documents":
-        render_upload_page(runtime)
-    elif page == "Document Library":
-        render_library_page(runtime)
-    elif page == "Chat with Documents":
-        render_chat_page(runtime)
-    elif page == "Invoice Extraction":
-        render_extraction_page(runtime)
-    elif page == "Invoice Verification":
-        render_verification_page(runtime)
-    elif page == "Evaluation":
-        render_evaluation_page(runtime)
+    rows = []
+    matched_total = 0
+    compared_total = 0
+    for gt in gt_records:
+        if not isinstance(gt, dict):
+            continue
+        doc_id = str(gt.get("document_id") or "")
+        extracted = rt.invoice_service.get_saved_extraction(doc_id) if doc_id else None
+        if extracted is None:
+            rows.append({"document_id": doc_id or "?", "status": "Not extracted yet", "matched_fields": 0, "compared_fields": 0})
+            continue
+        fields = [k for k in ("invoice_number", "invoice_date", "vendor_name", "currency", "grand_total") if k in gt]
+        hits = 0
+        for k in fields:
+            compared_total += 1
+            if str(getattr(extracted, k)) == str(gt[k]):
+                hits += 1
+                matched_total += 1
+        rows.append({"document_id": doc_id, "status": "Compared", "matched_fields": hits, "compared_fields": len(fields)})
+
+    return {
+        "accuracy_pct": round((matched_total / compared_total) * 100.0, 1) if compared_total > 0 else None,
+        "matched_fields": matched_total,
+        "compared_fields": compared_total,
+        "rows": rows,
+    }
+
+
+if FRONTEND_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="frontend_static")
+
+
+@app.get("/")
+async def serve_index() -> Response:
+    index_path = FRONTEND_DIR / "index.html"
+    if not index_path.is_file():
+        return JSONResponse(status_code=404, content={"detail": "Frontend not found."})
+    return FileResponse(index_path)
 
 
 if __name__ == "__main__":
-    main()
+    uvicorn.run("app:app", host="127.0.0.1", port=8000, reload=True)

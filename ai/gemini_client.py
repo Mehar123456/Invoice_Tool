@@ -14,6 +14,7 @@ from pydantic import BaseModel, ValidationError
 
 from ai.prompts import (
     CLASSIFICATION_SYSTEM_PROMPT,
+    GENERAL_CHAT_SYSTEM_PROMPT,
     INVOICE_EXTRACTION_SYSTEM_PROMPT,
     MISSING_INFO_SYSTEM_PROMPT,
     RAG_SYSTEM_PROMPT,
@@ -210,9 +211,18 @@ class GeminiClient:
             max_output_tokens=4096,
         )
 
-    def answer_rag_question(self, question: str, context_blocks: str) -> str:
+    def answer_rag_question(
+        self,
+        question: str,
+        context_blocks: str,
+        chat_history: str = "",
+    ) -> str:
         """Answer a user question grounded exclusively in retrieved context chunks."""
+        history_section = (
+            f"Previous conversation:\n{chat_history}\n\n" if chat_history.strip() else ""
+        )
         user_prompt = (
+            f"{history_section}"
             f"Retrieved document context:\n{context_blocks}\n\n"
             f"User question: {question}"
         )
@@ -221,6 +231,19 @@ class GeminiClient:
             user_prompt=user_prompt,
             temperature=0.1,
             max_output_tokens=1500,
+        )
+
+    def answer_general_question(self, question: str, chat_history: str = "") -> str:
+        """Answer a general or conversational question without requiring document context."""
+        history_section = (
+            f"Previous conversation:\n{chat_history}\n\n" if chat_history.strip() else ""
+        )
+        user_prompt = f"{history_section}User question: {question}" if history_section else question
+        return self.generate_text(
+            system_prompt=GENERAL_CHAT_SYSTEM_PROMPT,
+            user_prompt=user_prompt,
+            temperature=0.3,
+            max_output_tokens=1024,
         )
 
     def identify_missing_info(self, extracted_json: str) -> list[str]:

@@ -16,7 +16,6 @@ from core.exceptions import (
     DuplicateDocumentError,
     InvoiceGuardError,
 )
-from document_processing.document_processor import process_pdf_content
 from schemas.document import (
     DocumentExtractionContent,
     DocumentRecord,
@@ -31,19 +30,25 @@ def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def sanitize_pdf_filename(raw_filename: str | None) -> str:
-    """Strip directory traversal components and control characters from a filename."""
+def sanitize_document_filename(raw_filename: str | None) -> str:
+    """Strip directory traversal components and control characters from any filename."""
     if not raw_filename:
         raise DocumentValidationError("No filename was provided.")
     name = PureWindowsPath(PurePosixPath(raw_filename).name).name
     name = re.sub(r"[\x00-\x1f\x7f]", "", name).strip()
     if not name or name in {".", ".."}:
         raise DocumentValidationError("Invalid filename.")
+    return name[:200]
+
+
+def sanitize_pdf_filename(raw_filename: str | None) -> str:
+    """Strip directory traversal components and control characters from a PDF filename."""
+    name = sanitize_document_filename(raw_filename)
     if Path(name).suffix.lower() != ".pdf":
         raise DocumentValidationError(
             f"Unsupported file '{name}'. Only PDF files (.pdf) are accepted."
         )
-    return name[:200]
+    return name
 
 
 def validate_pdf_bytes(file_bytes: bytes, max_size_bytes: int) -> None:
@@ -56,6 +61,21 @@ def validate_pdf_bytes(file_bytes: bytes, max_size_bytes: int) -> None:
             f"File exceeds the maximum allowed size of {max_mb} MB."
         )
     if not file_bytes[:32].startswith(b"%PDF-"):
+        raise DocumentValidationError(
+            "Invalid PDF content: file does not begin with a %PDF- header."
+        )
+
+
+def validate_document_bytes(file_name: str, file_bytes: bytes, max_size_bytes: int) -> None:
+    """Validate non-empty, size-bounded document content for any supported format."""
+    if not file_bytes:
+        raise DocumentValidationError("Uploaded file is empty (0 bytes).")
+    if len(file_bytes) > max_size_bytes:
+        max_mb = max_size_bytes // (1024 * 1024)
+        raise DocumentValidationError(
+            f"File exceeds the maximum allowed size of {max_mb} MB."
+        )
+    if Path(file_name).suffix.lower() == ".pdf" and not file_bytes[:32].startswith(b"%PDF-"):
         raise DocumentValidationError(
             "Invalid PDF content: file does not begin with a %PDF- header."
         )
@@ -192,9 +212,47 @@ class DocumentService:
         allow_duplicate_upload: bool = False,
         progress_callback=None,
     ) -> DocumentRecord:
-        """Run the complete upload -> extract -> clean -> chunk -> embed -> index pipeline."""
+        """Run the complete upload -> extract -> clean -> chunk -> embed -> index pipeline for PDFs."""
         clean_name = sanitize_pdf_filename(file_name)
         validate_pdf_bytes(file_bytes, self.settings.max_file_size_bytes)
+        return self._ingest_validated_bytes(
+            clean_name=clean_name,
+            file_bytes=file_bytes,
+            document_type=document_type,
+            allow_duplicate_upload=allow_duplicate_upload,
+            progress_callback=progress_callback,
+        )
+
+    def ingest_document_bytes(
+        self,
+        *,
+        file_name: str,
+        file_bytes: bytes,
+        document_type: DocumentType | str = "auto",
+        allow_duplicate_upload: bool = False,
+        progress_callback=None,
+    ) -> DocumentRecord:
+        """Run the complete ingestion pipeline for any supported document format."""
+        clean_name = sanitize_document_filename(file_name)
+        validate_document_bytes(clean_name, file_bytes, self.settings.max_file_size_bytes)
+        return self._ingest_validated_bytes(
+            clean_name=clean_name,
+            file_bytes=file_bytes,
+            document_type=document_type,
+            allow_duplicate_upload=allow_duplicate_upload,
+            progress_callback=progress_callback,
+        )
+
+    def _ingest_validated_bytes(
+        self,
+        *,
+        clean_name: str,
+        file_bytes: bytes,
+        document_type: DocumentType | str = "auto",
+        allow_duplicate_upload: bool = False,
+        progress_callback=None,
+    ) -> DocumentRecord:
+        """Persist validated upload bytes and execute the extraction/indexing pipeline."""
         sha256_hash = hashlib.sha256(file_bytes).hexdigest()
 
         records = self._load_registry()
@@ -212,7 +270,8 @@ class DocumentService:
                     )
 
         document_id = self._generate_document_id(records)
-        stored_filename = f"{document_id}_{uuid.uuid4().hex[:8]}.pdf"
+        ext = Path(clean_name).suffix.lower()
+        stored_filename = f"{document_id}_{uuid.uuid4().hex[:8]}{ext}"
         upload_root = self.settings.upload_dir_path.resolve()
         dest_path = (upload_root / stored_filename).resolve()
         if dest_path.parent != upload_root:
@@ -266,11 +325,11 @@ class DocumentService:
         try:
             _set_status("Extracting", f"Extracting text from {record.file_name}...")
             # Process extraction & cleaning first so we can classify before building chunk metadata.
-            from document_processing.pdf_extractor import extract_pdf_pages
+            from document_processing.multi_format_extractor import extract_document_pages
             from document_processing.text_splitter import split_pages_into_chunks
             from document_processing.metadata_generator import generate_document_chunks
 
-            pages, warnings = extract_pdf_pages(
+            pages, warnings = extract_document_pages(
                 pdf_path,
                 max_pages=self.settings.max_pdf_pages,
                 min_digital_chars=self.settings.min_digital_text_chars_per_page,
@@ -429,6 +488,23 @@ class DocumentService:
         remaining = [r for r in records if r.document_id != document_id]
         self._save_registry(remaining)
         return True
+
+    def clear_all_documents(self) -> int:
+        """Delete all documents, extracted JSONs, verification reports, and ChromaDB chunks."""
+        records = self._load_registry()
+        count = len(records)
+        for rec in records:
+            for path in (
+                Path(rec.file_path),
+                self._extracted_content_path(rec.document_id),
+                self.settings.extracted_dir_path / f"{rec.document_id}_invoice.json",
+                self.settings.report_dir_path / f"{rec.document_id}_report.json",
+            ):
+                if path.is_file():
+                    path.unlink(missing_ok=True)
+        self.vector_store.reset_collection()
+        self._save_registry([])
+        return count
 
     def rebuild_vector_store(self) -> int:
         """Rebuild the entire ChromaDB collection from persisted extracted chunk JSONs."""

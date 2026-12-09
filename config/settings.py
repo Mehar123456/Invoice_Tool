@@ -23,6 +23,7 @@ class Settings(BaseSettings):
 
     # Embeddings & ChromaDB
     embedding_model: str = "BAAI/bge-small-en-v1.5"
+    whisper_model: str = "base"
     chroma_persist_directory: str = "storage/chroma_db"
 
     # Local storage directories

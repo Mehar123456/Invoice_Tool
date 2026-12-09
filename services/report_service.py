@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import uuid
 
-from fpdf import FPDF
+from fpdf import FPDF, XPos, YPos
 
 from config.settings import Settings
 from schemas.document import DocumentRecord
@@ -188,22 +188,37 @@ def render_report_pdf_bytes(report: VerificationReport) -> bytes:
     pdf.add_page()
 
     pdf.set_font("Helvetica", "B", 16)
-    pdf.cell(0, 10, _pdf_safe_text("InvoiceGuard Verification Report"), ln=True)
+    pdf.cell(
+        0,
+        10,
+        _pdf_safe_text("InvoiceGuard Verification Report"),
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+    )
 
     pdf.set_font("Helvetica", "", 10)
+    pdf.set_x(pdf.l_margin)
     pdf.multi_cell(
-        0,
+        pdf.epw,
         6,
         _pdf_safe_text(
             f"Report ID: {report.report_id} | Generated: {report.generated_at}\n"
             f"Overall Result: {report.overall_status}\n"
             f"Advisory Notice: {report.advisory_notice}"
         ),
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
     )
     pdf.ln(3)
 
     pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 8, _pdf_safe_text("1. Invoice Metadata"), ln=True)
+    pdf.cell(
+        0,
+        8,
+        _pdf_safe_text("1. Invoice Metadata"),
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+    )
     pdf.set_font("Helvetica", "", 10)
     meta_lines = [
         f"Document: {report.file_name} ({report.document_id})",
@@ -213,66 +228,122 @@ def render_report_pdf_bytes(report: VerificationReport) -> bytes:
         f"PO Number: {report.po_number or 'N/A'}",
         f"Total: {report.invoice_total or 'N/A'}",
     ]
-    pdf.multi_cell(0, 6, _pdf_safe_text("\n".join(meta_lines)))
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(
+        pdf.epw,
+        6,
+        _pdf_safe_text("\n".join(meta_lines)),
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+    )
     pdf.ln(2)
 
     pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 8, _pdf_safe_text("2. Arithmetic Verification"), ln=True)
+    pdf.cell(
+        0,
+        8,
+        _pdf_safe_text("2. Arithmetic Verification"),
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+    )
     pdf.set_font("Helvetica", "", 10)
     for chk in report.arithmetic_checks:
+        pdf.set_x(pdf.l_margin)
         pdf.multi_cell(
-            0,
+            pdf.epw,
             5.5,
             _pdf_safe_text(
                 f"[{chk.status}] {chk.check_name} | Expected: {chk.expected or 'N/A'} | "
                 f"Actual: {chk.actual or 'N/A'}\n  {chk.explanation}"
             ),
+            new_x=XPos.LMARGIN,
+            new_y=YPos.NEXT,
         )
     pdf.ln(2)
 
     pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 8, _pdf_safe_text("3. Purchase Order Comparison"), ln=True)
-    pdf.set_font("Helvetica", "", 10)
-    pdf.multi_cell(
+    pdf.cell(
         0,
+        8,
+        _pdf_safe_text("3. Purchase Order Comparison"),
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+    )
+    pdf.set_font("Helvetica", "", 10)
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(
+        pdf.epw,
         5.5,
         _pdf_safe_text(f"[{report.po_comparison.status}] {report.po_comparison.summary}"),
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
     )
     for item in report.po_comparison.item_comparisons:
+        pdf.set_x(pdf.l_margin)
         pdf.multi_cell(
-            0,
+            pdf.epw,
             5.5,
             _pdf_safe_text(f"  - [{item.status}] {item.description}: {item.explanation}"),
+            new_x=XPos.LMARGIN,
+            new_y=YPos.NEXT,
         )
     pdf.ln(2)
 
     pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 8, _pdf_safe_text("4. Duplicate Check"), ln=True)
-    pdf.set_font("Helvetica", "", 10)
-    pdf.multi_cell(
+    pdf.cell(
         0,
+        8,
+        _pdf_safe_text("4. Duplicate Check"),
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+    )
+    pdf.set_font("Helvetica", "", 10)
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(
+        pdf.epw,
         5.5,
         _pdf_safe_text(f"[{report.duplicate_check.status}] {report.duplicate_check.summary}"),
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
     )
     for match in report.duplicate_check.matches:
+        pdf.set_x(pdf.l_margin)
         pdf.multi_cell(
-            0,
+            pdf.epw,
             5.5,
             _pdf_safe_text(
                 f"  - {match.matched_document_id} ({match.matched_file_name}, {match.match_level}): {match.reason}"
             ),
+            new_x=XPos.LMARGIN,
+            new_y=YPos.NEXT,
         )
     pdf.ln(2)
 
     pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 8, _pdf_safe_text("5. Recommended Next Action & References"), ln=True)
+    pdf.cell(
+        0,
+        8,
+        _pdf_safe_text("5. Recommended Next Action & References"),
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+    )
     pdf.set_font("Helvetica", "", 10)
-    pdf.multi_cell(0, 5.5, _pdf_safe_text(report.recommended_next_action))
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(
+        pdf.epw,
+        5.5,
+        _pdf_safe_text(report.recommended_next_action),
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+    )
     if report.source_references:
+        pdf.set_x(pdf.l_margin)
         pdf.multi_cell(
-            0,
+            pdf.epw,
             5.5,
             _pdf_safe_text("Sources: " + "; ".join(report.source_references)),
+            new_x=XPos.LMARGIN,
+            new_y=YPos.NEXT,
         )
 
     raw_output = pdf.output()

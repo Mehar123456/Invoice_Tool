@@ -30,7 +30,13 @@ class PageExtractionResult(BaseModel):
     page_number: int
     raw_text: str = ""
     cleaned_text: str = ""
-    extraction_method: Literal["pdf_extraction", "ocr", "empty"]
+    extraction_method: Literal[
+        "pdf_extraction",
+        "ocr",
+        "text_extraction",
+        "office_extraction",
+        "empty",
+    ]
     char_count: int = 0
     ocr_used: bool = False
 
