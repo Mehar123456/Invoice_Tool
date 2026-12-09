@@ -1,0 +1,15 @@
+.venv/
+.env
+.git/
+.pytest_cache/
+__pycache__/
+*/__pycache__/
+storage/uploads/*
+!storage/uploads/.gitkeep
+storage/extracted/*
+!storage/extracted/.gitkeep
+storage/reports/*
+!storage/reports/.gitkeep
+storage/chroma_db/*
+!storage/chroma_db/.gitkeep
+storage/documents_registry.json
