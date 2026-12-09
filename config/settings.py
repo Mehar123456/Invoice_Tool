@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     embedding_provider: str = "local"
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     gemini_embedding_model: str = "gemini-embedding-001"
+    voice_provider: str = "local"
     whisper_model: str = "base"
     chroma_persist_directory: str = "storage/chroma_db"
 

@@ -4,6 +4,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=7860 \
     EMBEDDING_PROVIDER=gemini \
+    VOICE_PROVIDER=gemini \
     WHISPER_MODEL=tiny
 
 RUN apt-get update && apt-get install -y --no-install-recommends \

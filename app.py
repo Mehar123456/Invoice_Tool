@@ -470,6 +470,8 @@ async def api_voice_transcribe(
         audio_bytes,
         file_name=audio.filename or "voice.webm",
         model_name=rt.settings.whisper_model,
+        voice_provider=rt.settings.voice_provider,
+        gemini_client=rt.gemini_client,
     )
     return {"text": text}
 
