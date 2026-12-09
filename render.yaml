@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: invoiceguard
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: main
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "7860"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: EMBEDDING_MODEL
+        value: BAAI/bge-small-en-v1.5
+      - key: WHISPER_MODEL
+        value: base
+      - key: LOG_LEVEL
+        value: INFO

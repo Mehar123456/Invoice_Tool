@@ -1,0 +1,15 @@
+services:
+  invoiceguard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: invoiceguard
+    ports:
+      - "7860:7860"
+    env_file:
+      - .env
+    environment:
+      - PORT=7860
+    volumes:
+      - ./storage:/app/storage
+    restart: unless-stopped
