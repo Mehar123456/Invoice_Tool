@@ -19,7 +19,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from ai.embeddings import SentenceTransformerEmbeddings
+from ai.embeddings import GeminiEmbeddings, SentenceTransformerEmbeddings
 from ai.gemini_client import GeminiClient, get_gemini_client
 from ai.voice_transcriber import transcribe_audio_bytes
 from config.settings import Settings, ensure_storage_directories, get_settings
@@ -71,7 +71,14 @@ def get_runtime() -> RuntimeContainer:
     ensure_storage_directories(settings)
     configure_logging(settings.log_level, api_key=settings.gemini_api_key)
 
-    embedder = SentenceTransformerEmbeddings(settings.embedding_model)
+    embedder = (
+        GeminiEmbeddings(
+            api_key=settings.gemini_api_key,
+            model_name=settings.gemini_embedding_model,
+        )
+        if settings.embedding_provider.lower() == "gemini"
+        else SentenceTransformerEmbeddings(settings.embedding_model)
+    )
     vector_store = ChromaVectorStore(persist_directory=settings.chroma_dir_path)
     gemini_client = get_gemini_client(settings)
     doc_service = DocumentService(
@@ -197,6 +204,9 @@ async def api_update_api_key(
     rt.settings.gemini_api_key = new_key
     rt.gemini_client.api_key = new_key
     rt.gemini_client._client = None
+    if isinstance(rt.embedder, GeminiEmbeddings):
+        rt.embedder.api_key = new_key
+        rt.embedder._client = None
 
     if payload.model_name and payload.model_name.strip():
         clean_model = payload.model_name.strip()

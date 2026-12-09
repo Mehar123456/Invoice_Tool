@@ -22,7 +22,9 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.5-flash-lite"
 
     # Embeddings & ChromaDB
+    embedding_provider: str = "local"
     embedding_model: str = "BAAI/bge-small-en-v1.5"
+    gemini_embedding_model: str = "gemini-embedding-001"
     whisper_model: str = "base"
     chroma_persist_directory: str = "storage/chroma_db"
 
