@@ -58,8 +58,11 @@ Questions I would ask the council before production rollout:
 ---
 
 ## How I checked it works
-- **Automated Test Suite:** `.venv/bin/pytest -v -rs` → **20 passed** covering FastAPI API routes & static assets (`tests/test_api.py`), Whisper voice endpoint, PDF & multi-format ingestion, OCR fallback, LangChain chunking, Hybrid RAG + `MemorySaver` checkpointer, Gemini structured extraction, `Decimal` arithmetic, PO matching, duplicate detection, and PDF/JSON report generation.
+- **Automated Test Suite:** `.venv/bin/pytest -v -rs` → **21 passed** covering FastAPI API routes & static assets (`tests/test_api.py`), Whisper voice endpoint, PDF & multi-format ingestion, OCR fallback, LangChain chunking, Hybrid RAG + `MemorySaver` checkpointer, Gemini structured extraction, `Decimal` arithmetic, PO matching, duplicate detection, and PDF/JSON report generation.
 - **6-Invoice Verification Log (including messy & scanned invoices):** Documented in [docs/verification_log.md](docs/verification_log.md) — covering a clean digital invoice + PO (`PASS`), an arithmetic mismatch (`FAIL`), a duplicate resubmission (`WARNING`), an incomplete text invoice (`WARNING`), and 2 real noisy scanned invoices from `data/sample_invoices/rvl_cdip/` via Tesseract OCR.
+- **Sample Test Invoices (for Developers & Reviewers):**
+  - **Scanned invoice images:** Included locally in `data/sample_invoices/rvl_cdip/` (10 noisy/scanned samples).
+  - **1,000+ Digital PDF Invoices:** Download from [femstac/Sample-Pdf-invoices](https://github.com/femstac/Sample-Pdf-invoices) (kept external rather than committed so the repo and Docker image stay fast and lightweight).
 
 ---
 
